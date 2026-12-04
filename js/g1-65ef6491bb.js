@@ -2970,6 +2970,7 @@ const OBST_BY_NAME = [                                                     // se
 const ROADC = {bosco:'#a07a50', brema:'#b08850', ghiaccio:'#f4f8ff', miniera:'#6a5e58', mare:'#e8d4a0', balocchi:'#f0b8d0', ballo:'#e8e2d8', torre:'#8a7258', marzapane:'#f2c8a0',
   lietofine:'#d8c8a0', isola:'#e8d4a0', meraviglie:'#c8b4d8', deserto:'#e8c888', ghiaccioeterno:'#e8f4ff', specchi:'#d8dcec'};
 const OBST_OFF = new Set(['campo', 'crepa', 'cristalli', 'gelo', 'alghe', 'siepe', 'fossato', 'rovi', 'dune', 'argento']);   // tolti: al loro posto c'è uno di quelli buoni del mondo
+const obSeed = () => { const lv = s && s.lv; return lv ? 1 + (lv.world || 0) * 37 + (lv.castle || 0) * 11 : 0; };   // ogni castello la sua forma d'ostacolo
 function obstKind() {
   const lv = s && s.lv; if (!lv) return null;
   const nm = lv.name || '', hit = OBST_BY_NAME.find(([re]) => re.test(nm)); if (hit && !OBST_OFF.has(hit[1])) return hit[1];
@@ -3090,7 +3091,7 @@ function drawObstacle() {
 let NWON = false, nwHeadW = null, nwDS = 1, dragonHead = {x:110, y:172};
 function nwOn() {                                                          // in battaglia: sfondo, tana e castello nuovi
   if (GALLERY || !s || !s.base || !s.castle || !NG.nw || !(P34 ? s.lv : inMenu || inStory)) return false;   // anche nel menu, dietro i pulsanti
-  return NG.nw.ensure({lazy:inMenu && !inStory && time < 4, th:TH, ob:P34 ? obstKind() : null, l:cam.x - 30, r:cam.x + W / k + 30, t:-groundY / k - 30, b:(H - groundY) / k + 2, dy:DY, px:k * DPR0, p:lightP, spr:Math.max(1, BS / .78)});
+  return NG.nw.ensure({lazy:inMenu && !inStory && time < 4, th:TH, ob:P34 ? obstKind() : null, sd:P34 ? obSeed() : 0, l:cam.x - 30, r:cam.x + W / k + 30, t:-groundY / k - 30, b:(H - groundY) / k + 2, dy:DY, px:k * DPR0, p:lightP, spr:Math.max(1, BS / .78)});
 }
 let BATTLE_WH = (() => { try { return JSON.parse(localStorage.getItem('dw_bwh') || 'null'); } catch (e) { return null; } })();   // misure del campo nell'ultima battaglia (con la barra delle carte), ricordate anche alla prossima apertura
 function battleView(w2, h2) {                                              // la stessa vista che calcola resize() in battaglia, senza cambiare niente
@@ -3103,8 +3104,8 @@ function nwPrepBattle(w, c) {                                               // m
   if (!wh) { let tmp = null; if (!$('unitRow').querySelector('.ub')) { tmp = document.createElement('button'); tmp.className = 'ub'; tmp.innerHTML = '<kbd>1</kbd><canvas width="112" height="104"></canvas><span class="nm">x</span><span class="cs">1</span>'; $('unitRow').insertBefore(tmp, $('fireBtn')); }   // la prima volta la barra delle carte è vuota: una carta finta per misurarla giusta
     document.body.classList.remove('inMenu'); const r = $('stage').getBoundingClientRect(); wh = [r.width, r.height]; document.body.classList.add('inMenu'); if (tmp) tmp.remove(); }   // si misura il campo come sarà in battaglia (niente si vede: si rimette subito)
   const sv = s.lv, lv = DW.levelOf(w, c), p = sqOpt.hard || lv.night ? 1 : w === 7 ? .5 : 0;
-  let ob; try { s.lv = lv; ob = obstKind(); } finally { s.lv = sv; }
-  NG.nw.prep(Object.assign({th:DW.WORLDS[w].theme, ob, p}, battleView(wh[0], wh[1])));
+  let ob, sd; try { s.lv = lv; ob = obstKind(); sd = obSeed(); } finally { s.lv = sv; }
+  NG.nw.prep(Object.assign({th:DW.WORLDS[w].theme, ob, sd, p}, battleView(wh[0], wh[1])));
 }
 function nwPlace(xs, floor, need) {                                       // la soglia della grotta / del portone dove nascono i personaggi; e tutto dentro lo schermo
   const sp = dyAt(xs, .5), s = Math.min(Math.max(1, BS / .78), Math.max(.3, (sp + groundY / k - 34) / need));
@@ -5084,6 +5085,8 @@ Object.assign(ICONW, {scimmie:120, sciame:120, ragno:110, lupetti:120, stregatto
 
 /* ================= grafica nuova dei personaggi (dal prototipo, in una scatola a parte: NG) ================= */
 const NG_LIGHT = () => L, NG_MODE = () => MODE, NG_FLASH = () => `rgba(${FLASHC},${FLASH})`, NG_CHAR = () => CHAR, NG_FC = () => [FLASHC, FLASH];
+let TOUCH_T = -1e9; addEventListener('pointerdown', () => { TOUCH_T = performance.now(); }, { capture: true, passive: true });
+function inputBusy() { return performance.now() - TOUCH_T < 350 || !!(navigator.scheduling && navigator.scheduling.isInputPending && navigator.scheduling.isInputPending()); }   // un tocco appena fatto o in arrivo
 const NG = (() => {
 let g = null;
 let H = 560, WW = 1300, VW = 1300, HOR = 318, LX = 150, CX = 1130, BASE = 400, S = 1, G0 = 372, DY = 150, OY = 0, T = 0, cam = 0, RAW = 0;
@@ -5098,10 +5101,12 @@ const dk = (c, k = .5) => mix(c, '#1b1238', k), lt = (c, k = .4) => mix(c, '#fff
 const E = (x, y, rx, ry, rot = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, 7); return p; };
 const SP = s => new Path2D(s);
 const PL = a => { const p = new Path2D(); p.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) p.lineTo(a[i], a[i + 1]); p.closePath(); return p; };
-function F(p, col, glow) { if (glow) { g.save(); g.shadowColor = glow; g.shadowBlur = 14; } g.fillStyle = col; g.fill(p); if (glow) g.restore(); }
+function F(p, col, glow) { if (p && p._ob && typeof col === 'string' && !glow) { g.save(); g.filter = `blur(${((col.charCodeAt(3) === 97 ? 15 : 2.6) * S).toFixed(1)}px)`; g.fillStyle = col; g.fill(p); g.restore(); return; }   // ombre larghe e sfumate, rive con il bordo morbido
+  if (glow) { g.save(); g.shadowColor = glow; g.shadowBlur = 14; } g.fillStyle = col; g.fill(p); if (glow) g.restore(); }
 function L(p, col, w) { g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col; g.lineWidth = w; g.stroke(p); }
 // volume: contorno pulito + colore + luce in alto a sinistra + ombra viola in basso a destra
 function V(p, col, cx, cy, r, ow = 2.4) {
+  if (p && p._ob && !ow) { g.save(); g.filter = `blur(${(2.6 * S).toFixed(1)}px)`; g.fillStyle = col; g.fill(p); g.restore(); return; }   // la riva dell'ostacolo: bordo morbido
   g.lineJoin = 'round'; if (ow) { g.strokeStyle = dk(col, .7); g.lineWidth = ow * 2; g.stroke(p); }
   g.fillStyle = col; g.fill(p); g.save(); g.clip(p);
   const gr = g.createRadialGradient(cx - r * .45, cy - r * .55, r * .05, cx, cy, r * 1.25);
@@ -10190,16 +10195,26 @@ function buildLayers() {
 }
 // ---------- l'ostacolo in mezzo alla curva: la sua forma (sempre la stessa) e 26 modi di riempirla ----------
 let OBG = { inside: () => false };
-function obGeo() {
-  let q = 11; const R = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  const yT = G0 + 16, bot = x => G0 + (.78 * DEP(x, 0) - .09) * DY, xs = [];
-  for (let x = LX + 40; x <= CX - 40; x += 12) if (bot(x) > yT + 26) xs.push(x);
-  const x0 = xs[0], x1 = xs[xs.length - 1], cx = (x0 + x1) / 2, cy = (yT + bot(cx)) / 2, wob = xs.map((_, i) => Math.sin(i * .9 + R() * 6) * 3 + Math.sin(i * .37) * 5);
-  const shape = (sh, jag = 1, dy = 0) => { const p = new Path2D(), pt = (x, y) => [cx + (x - cx) * sh, cy + (y - cy) * sh + dy];
-    xs.forEach((x, i) => { const [a, b] = pt(x, yT + wob[i] * .4 * jag); i ? p.lineTo(a, b) : p.moveTo(a, b); });
-    for (let i = xs.length - 1; i >= 0; i--) { const [a, b] = pt(xs[i], bot(xs[i]) + wob[i] * jag); p.lineTo(a, b); } p.closePath(); return p; };
-  const inside = (x, y, sh = 1) => { if (x < cx + (x0 - cx) * sh || x > cx + (x1 - cx) * sh) return false; return y > cy + (yT - cy) * sh && y < cy + (bot(x) - cy) * sh; };
-  const pts = (n, sh, ring) => { const out = []; for (let t = 0; out.length < n && t < n * 60; t++) { const x = x0 + R() * (x1 - x0), y = yT - 6 + R() * (bot(cx) - yT + 12); if (inside(x, y, sh) && (!ring || !inside(x, y, ring))) out.push({ x, y, r: R() }); } return out.sort((a, b) => a.y - b.y); };
+function obGeo() {                                                            // la forma dell'ostacolo: dentro la curva della strada, diversa per ogni castello (OBSD)
+  let q = 11 + ((OBSD | 0) * 7919) % 2000000; const R = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 5; i++) R();
+  const yT = G0 + 16, bot0 = x => G0 + (.78 * DEP(x, 0) - .09) * DY, all = [];
+  for (let x = LX + 40; x <= CX - 40; x += 12) if (bot0(x) > yT + 26) all.push(x);
+  const tl = R() * 70, tr = R() * 70, xs = all.filter(x => x >= all[0] + tl && x <= all[all.length - 1] - tr);   // più corta da una parte o dall'altra
+  const x0 = xs[0], x1 = xs[xs.length - 1], cx = (x0 + x1) / 2, cy = (yT + bot0(cx)) / 2;
+  const aT = 6 + R() * 22, aB = 6 + R() * 26, f1 = .6 + R() * .9, f2 = .8 + R() * 1.1, p1 = R() * 6.3, p2 = R() * 6.3, pw = .45 + R() * .3;   // gobbe sopra e sotto
+  const wob = xs.map((_, i) => Math.sin(i * .9 + R() * 6) * 3 + Math.sin(i * .37 + p1) * 5);
+  const RX = Math.max(1, (x1 - x0) / 2), RB = (bot0(cx) - cy) * (.5 + R() * .4), RT = (cy - yT) * (.75 + R() * .25);   // un ovale storto: niente punta a «V» in fondo
+  const edge = (i, jag) => { const x = xs[i], u = (x - x0) / Math.max(1, x1 - x0), env = Math.pow(Math.max(0, Math.sin(Math.PI * u)), pw), mid = (yT + bot0(x)) / 2;   // a lente: le punte si chiudono morbide
+    const t = yT + aT * (.5 + .5 * Math.sin(u * 6.283 * f1 + p1)) + wob[i] * .6 * jag, b = bot0(x) - aB * (.5 + .5 * Math.sin(u * 6.283 * f2 + p2)) + wob[i] * jag;
+    const e = Math.sqrt(Math.max(0, 1 - Math.pow((x - cx) / RX, 2))), t2 = Math.max(t, cy - RT * e + wob[i] * .6 * jag), b2 = Math.min(b, cy + RB * e + wob[i] * jag);
+    return [mid - (mid - t2) * env, mid + (Math.max(t2 + 4, b2) - mid) * env]; };
+  const E1 = xs.map((_, i) => edge(i, 1)), at = x => { const f = Math.max(0, Math.min(xs.length - 1, (x - x0) / 12)), i = Math.floor(f), j = Math.min(xs.length - 1, i + 1), w = f - i; return [E1[i][0] * (1 - w) + E1[j][0] * w, E1[i][1] * (1 - w) + E1[j][1] * w]; };
+  const bot = x => at(x)[1];
+  const shape = (sh, jag = 1, dy = 0) => { const p = new Path2D(), pt = (x, y) => [cx + (x - cx) * sh, cy + (y - cy) * sh + dy], E = xs.map((_, i) => edge(i, jag));
+    xs.forEach((x, i) => { const [a, b] = pt(x, E[i][0]); i ? p.lineTo(a, b) : p.moveTo(a, b); });
+    for (let i = xs.length - 1; i >= 0; i--) { const [a, b] = pt(xs[i], E[i][1]); p.lineTo(a, b); } p.closePath(); p._ob = 1; return p; };
+  const inside = (x, y, sh = 1) => { if (x < cx + (x0 - cx) * sh || x > cx + (x1 - cx) * sh) return false; const [t, b] = at(cx + (x - cx) / sh); return y > cy + (t - cy) * sh && y < cy + (b - cy) * sh; };
+  const pts = (n, sh, ring) => { const out = []; for (let t = 0; out.length < n && t < n * 60; t++) { const x = x0 + R() * (x1 - x0), y = yT - 6 + R() * (bot0(cx) - yT + 12); if (inside(x, y, sh) && (!ring || !inside(x, y, ring))) out.push({ x, y, r: R() }); } return out.sort((a, b) => a.y - b.y); };
   OBG = { x0, x1, cx, cy, yT, bot, shape, inside, pts, R, ps: y => .5 + (y - G0) / DY * .7 };
 }
 const OBS = {};
@@ -10995,8 +11010,8 @@ WORLDS.oni = { name: 'Isola degli Oni', seed: 203, ob: ['torii', 'sakura', 'onse
 
 // --- i mondi nel gioco: lo sfondo si disegna una volta per ogni ora del giorno; tana e castello in fogli a parte (così tremano, sprofondano, si girano) ---
 const NW_SX = 860 / 980;                                                     // 1 unità del prototipo = 0,8776 unità del gioco (tana→castello: 980 → 860)
-let NWS = null, OBK = null, LO = [0, 0];
-function nwApply(P) { ({ LX, CX, WW, VW, G0, HOR, BASE, DY, OY, H, S } = P); WORLD = P.th; OBK = P.ob; }
+let NWS = null, OBK = null, OBSD = 0, LO = [0, 0];
+function nwApply(P) { ({ LX, CX, WW, VW, G0, HOR, BASE, DY, OY, H, S } = P); WORLD = P.th; OBK = P.ob; OBSD = P.sd || 0; }
 function nwGround(w) {                                                       // il terreno del prototipo, senza tana e castello
   const W = WD();
   const gg = g.createLinearGradient(0, HOR, 0, H); W.gr.forEach((c, i) => gg.addColorStop([0, .16, .55, 1][i], c)); g.fillStyle = gg; g.fillRect(0, HOR, w, H - HOR);
@@ -11045,10 +11060,10 @@ function* nwBuildG(t, P) {                                                   // 
   } finally { const o = st.outer, keep = [LIGHTS, FLAMES, FLAGS, OBA]; nwPut(o); [LIGHTS, FLAMES, FLAGS, OBA] = keep; }   // luci, fiamme e bandiere restano quelle appena fatte, come prima
 }
 function nwBuild(t, P = NWS.P) { const it = nwBuildG(t, P); let r; while (!(r = it.next()).done); return r.value; }   // tutto in una volta (serve per il primo disegno)
-const nwKey = v => [v.th, v.ob, Math.round(v.l), Math.round(v.r), Math.round(v.t), Math.round(v.b), Math.round(v.dy), Math.round(v.px * 100), Math.round((v.spr || 1) * 20)].join('|');
+const nwKey = v => [v.th, v.ob, v.sd || 0, Math.round(v.l), Math.round(v.r), Math.round(v.t), Math.round(v.b), Math.round(v.dy), Math.round(v.px * 100), Math.round((v.spr || 1) * 20)].join('|');
 function nwMake(v, key) {                                                   // un mondo nuovo, ancora da disegnare
   const LXn = (70 - v.l) / NW_SX, ww = (v.r - v.l) / NW_SX;
-  const P = { th: v.th, ob: v.ob, LX: LXn, CX: LXn + 980, WW: ww, VW: ww, G0: 372, HOR: 318, BASE: 400, DY: Math.max(60, v.dy / NW_SX), OY: Math.min(0, 372 + v.t / NW_SX), H: Math.max(560, 372 + v.b / NW_SX), S: Math.min(2.2, v.px * NW_SX), spr: v.spr || 1, l: v.l };
+  const P = { th: v.th, ob: v.ob, sd: v.sd || 0, LX: LXn, CX: LXn + 980, WW: ww, VW: ww, G0: 372, HOR: 318, BASE: 400, DY: Math.max(60, v.dy / NW_SX), OY: Math.min(0, 372 + v.t / NW_SX), H: Math.max(560, 372 + v.b / NW_SX), S: Math.min(2.2, v.px * NW_SX), spr: v.spr || 1, l: v.l };
   const fg = []; { let sd = 99; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let x = -40; x < ww + 120; x += 60 + r() * 110) fg.push([x, r(), r()]); }
   return { key, P, sets: [null, null, null], fg, ow: { L: [], C: [] } };
 }
@@ -11076,6 +11091,7 @@ function nwPrep(v) {                                                         // 
   const me = NW_PREP = nwMake(v, key), f = nwFirst(v.p), order = [f, ...[0, 1, 2].filter(i => i !== f)];
   const step = () => {
     if (NW_PREP !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = order.find(j => !me.sets[j]); if (i == null) { NW_PREP = null; nwKeep(me); return; } me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11087,6 +11103,7 @@ function nwKeep(st) { NW_KEEP.unshift(st); while (NW_KEEP.length > 2) nwFree(NW_
 function nwMore(me) {                                                        // gli altri momenti del giorno: un pezzo ogni 30 ms, senza bloccare
   const step = () => {
     if (NWS !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = [me.first ?? 0, 0, 1, 2].find(j => !me.sets[j]); if (i == null) return; me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11345,6 +11362,7 @@ const idleDo = fn => window.requestIdleCallback ? requestIdleCallback(fn, {timeo
 function iconWarm() {                                                       // dopo l'apertura, piano piano: le icone della squadra pronte prima di servire
   const todo = DW.ROSTER.map(k => [k]).concat(Object.entries(LOOKS).map(([id, L]) => [L.k === 'drago' ? 'goblin' : L.k, L.k === 'drago' ? null : id]), GOODS.concat(Object.keys(DW.ELITE)).map(k => [vis(k)])), scratch = document.createElement('canvas'); scratch.width = 112; scratch.height = 104;   // cattivi, buoni e boss, aspetti speciali
   const step = dl => { if (running && !paused) return setTimeout(() => idleDo(step), 1500);   // in battaglia si aspetta: tutto il telefono per la battaglia
+    if (inputBusy()) return setTimeout(() => idleDo(step), 200);
     const t0 = performance.now(), bud = dl && dl.timeRemaining ? Math.max(2, Math.min(6, dl.timeRemaining() - 1)) : 3; do { const [k, lk] = todo.shift(); if (DW.U[k] || k === 'drago') drawIcon(scratch, k, lk); } while (todo.length && performance.now() - t0 < bud); if (todo.length) idleDo(step); else idleDo(sqBuildIdle); };   // pochi millesimi alla volta: pezzi piccoli; alla fine si prepara anche la griglia della squadra
   setTimeout(() => idleDo(step), 3000);
 }
@@ -12198,16 +12216,28 @@ const deckOpen = i => worldOpen(DECK_AT[i]);
 function setTx(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; }   // scrive solo se il testo cambia (niente lavoro inutile)
 function sqPaint(kk, c) {                                                   // una carta della griglia: nome, lucchetto, costo e livello di adesso
   const sec = !!secretLocked(kk), lock = !isUnlocked(kk);
-  setTx(c.querySelector('.nm'), dispName(kk)); drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
+  setTx(c.querySelector('.nm'), dispName(kk)); if (c._seen || !c._kk) drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
   c.classList.toggle('lock', lock);
   const lk = c.querySelector('.lk'); lk.hidden = !lock; setTx(lk, lock ? lockText(kk) : '');
   setTx(c.querySelector('.cs'), lock ? DW.U[kk].cost : `${DW.U[kk].cost} · Liv ${unitLv(kk)}`);
 }
 function sqBuildMore() {                                                    // squadra aperta prima che la griglia fosse pronta: 10 carte alla volta, senza bloccare
   if ($('squad').hidden) return sqBuildIdle();
-  const before = new Set(Object.keys(sqCards)), done = sqBuild(10, forgeFiltered(sqF).concat(DW.ROSTER));
-  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) sqPaint(kk, c);
-  sqFilter(); renderSquad(); if (!done) setTimeout(sqBuildMore, 30);
+  if (inputBusy()) return setTimeout(sqBuildMore, 100);                      // hai appena toccato: prima rispondo a te
+  const before = new Set(Object.keys(sqCards)), done = sqBuild(6, forgeFiltered(sqF).concat(DW.ROSTER), 6);
+  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) { sqPaint(kk, c); const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
+  sqFilter(); if (done) renderSquad(); else setTimeout(sqBuildMore, 60);   // i posti della squadra si rifanno una volta sola, alla fine
+}
+const SQ_TODO = new Set(); let SQ_IO = null, SQ_RAF = 0;
+function sqLazy(c, kk) {                                                    // la figura della carta arriva quando la carta entra nello schermo
+  if (!window.IntersectionObserver) return drawCard(c.querySelector('canvas'), kk);
+  c._kk = kk; if (!SQ_IO) SQ_IO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { SQ_IO.unobserve(e.target); SQ_TODO.add(e.target); } sqLazyRun(); }, { rootMargin: '160px 0px' });
+  SQ_IO.observe(c);
+}
+function sqLazyRun() {                                                      // poche figure per fotogramma, mai più di ~6 ms
+  if (SQ_RAF || !SQ_TODO.size) return; SQ_RAF = requestAnimationFrame(() => { SQ_RAF = 0; const t0 = performance.now();
+    for (const c of SQ_TODO) { if (performance.now() - t0 > 6) break; SQ_TODO.delete(c); c._seen = 1; drawCard(c.querySelector('canvas'), c._kk); }
+    sqLazyRun(); });
 }
 function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la griglia dei cattivi: si costruisce una volta sola, anche a pezzi (al massimo n carte e pochi millesimi alla volta)
   const grid = $('sqGrid'), t0 = performance.now();
@@ -12215,7 +12245,7 @@ function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la
     if (sqCards[kk]) continue; if (n-- <= 0 || performance.now() - t0 > ms) return false;
     const c = document.createElement('button'); c.className = 'card2'; c.dataset.r = RAR[kk] || 0;
     c.innerHTML = `<span class="badge" hidden></span><canvas width="112" height="104"></canvas><span class="nm">${dispName(kk)}</span><span class="cs">${DW.U[kk].cost}</span><span class="lk" hidden></span>`;
-    drawCard(c.querySelector('canvas'), kk);
+    sqLazy(c, kk);
     c.onclick = () => pickSquad(kk); longPress(c, () => openUnit(kk, 'squad'));
     grid.appendChild(c); sqCards[kk] = c;
   }
@@ -12250,12 +12280,13 @@ function pickSquad(kk) {
 }
 function renderSquad() {
   for (const [kk, c] of Object.entries(sqCards)) { const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
-  const slots = $('sqSlots'); slots.innerHTML = '';
+  const slots = $('sqSlots'); while (slots.children.length > sqMax) slots.lastChild.remove();
   for (let i = 0; i < sqMax; i++) {
-    const kk = sqSel[i], sl = document.createElement('button'); sl.className = 'slot' + (kk ? ' full' : '');
+    const kk = sqSel[i], id = (kk || '') + '|' + LANG + '|' + (kk && save.look ? save.look[kk] || '' : ''), old = slots.children[i]; if (old && old._k === id) continue;   // posto uguale a prima: non si rifà
+    const sl = document.createElement('button'); sl._k = id; sl.className = 'slot' + (kk ? ' full' : '');
     if (kk) { sl.innerHTML = `<canvas width="112" height="104"></canvas><span>${SHORT[kk]}</span>`; drawIcon(sl.querySelector('canvas'), kk); sl.onclick = () => pickSquad(kk); sl.setAttribute('aria-label', `Togli ${SHORT[kk]}`); }
     else sl.setAttribute('aria-label', 'Posto libero');
-    slots.appendChild(sl);
+    old ? slots.replaceChild(sl, old) : slots.appendChild(sl);
   }
   $('sqGo').disabled = !sqSel.length;
   const avg = sqSel.length ? Math.round(sqSel.reduce((a, k) => a + DW.U[k].cost, 0) / sqSel.length) : 0;   // costo medio del mazzo: dice se è veloce o lento
@@ -12355,7 +12386,7 @@ $('fgSort').onchange = () => { fgF.sort = $('fgSort').value; try { localStorage.
 try { const v = localStorage.getItem('dw_fgsort'); if (v && [...$('fgSort').options].some(o => o.value === v)) { fgF.sort = v; $('fgSort').value = v; } } catch (e) {}   // l'ordine scelto nella Fucina resta
 function sqFilter() {                                                      // nel mazzo: le carte che non c'entrano si nascondono, le altre si mettono in ordine
   const ks = forgeFiltered(sqF), pos = new Map(ks.map((k, i) => [k, i]));
-  for (const [kk, c] of Object.entries(sqCards)) { c.hidden = !pos.has(kk); c.style.order = pos.has(kk) ? pos.get(kk) : 999; }
+  for (const [kk, c] of Object.entries(sqCards)) { const h = !pos.has(kk), o = String(h ? 999 : pos.get(kk)); if (c.hidden !== h) c.hidden = h; if (c.style.order !== o) c.style.order = o; }   // si scrive solo se cambia
   let n = $('sqNone'); if (!ks.length) { if (!n) { n = document.createElement('p'); n.className = 'fgNone'; n.id = 'sqNone'; n.textContent = 'Nessun cattivo con questi filtri.'; $('sqGrid').appendChild(n); } } else if (n) n.remove();
 }
 $('sqQ').oninput = () => { sqF.q = $('sqQ').value; sqFilter(); };
@@ -12797,9 +12828,12 @@ function battleLight() {                                                    // g
   return p;
 }
 let last = performance.now(), acc = 0;
+let FSKIP = 0, SQ_EL = null;
+const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta
 function frame(now) {
   requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
-  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; lqTick(rdt); resTick(rdt); lqLater(); resLater();
+  const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi
+  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();
   let dt = rdt;
   if (hitstop > 0) { hitstop -= rdt; dt = rdt * .08; }                     // il mondo si ferma un istante sul colpo
   hitCd -= rdt;

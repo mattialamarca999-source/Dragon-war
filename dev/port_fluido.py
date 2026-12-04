@@ -93,3 +93,67 @@ patch('game.html', [
   'Array.isArray(ro) && running && !inMenu'),
 ])
 print('resize ok')
+
+# 6) schermata della squadra più pronta ai tocchi: la scena dietro (quasi coperta) si disegna un fotogramma su tre; la griglia si costruisce a pezzi
+#    più piccoli senza rifare ogni volta i posti della squadra; i posti e i filtri si toccano solo dove cambia qualcosa
+patch('game.html', [
+ ("function frame(now) {\n  requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire\n"
+  "  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; lqTick(rdt); resTick(rdt); lqLater(); resLater();",
+  "let FSKIP = 0, SQ_EL = null;\n"
+  "const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta\n"
+  "function frame(now) {\n  requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire\n"
+  "  const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi\n"
+  "  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();",
+  'const SQ_THR = ()'),
+ ("  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) sqPaint(kk, c);\n  sqFilter(); renderSquad(); if (!done) setTimeout(sqBuildMore, 30);",
+  "  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) { sqPaint(kk, c); const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }\n"
+  "  sqFilter(); if (done) renderSquad(); else setTimeout(sqBuildMore, 60);   // i posti della squadra si rifanno una volta sola, alla fine",
+  'if (done) renderSquad(); else setTimeout(sqBuildMore, 60);'),
+ ("const before = new Set(Object.keys(sqCards)), done = sqBuild(10, forgeFiltered(sqF).concat(DW.ROSTER));",
+  "const before = new Set(Object.keys(sqCards)), done = sqBuild(6, forgeFiltered(sqF).concat(DW.ROSTER), 6);", 'sqBuild(6, forgeFiltered(sqF).concat(DW.ROSTER), 6)'),
+ ("  for (const [kk, c] of Object.entries(sqCards)) { c.hidden = !pos.has(kk); c.style.order = pos.has(kk) ? pos.get(kk) : 999; }",
+  "  for (const [kk, c] of Object.entries(sqCards)) { const h = !pos.has(kk), o = String(h ? 999 : pos.get(kk)); if (c.hidden !== h) c.hidden = h; if (c.style.order !== o) c.style.order = o; }   // si scrive solo se cambia",
+  'if (c.hidden !== h) c.hidden = h;'),
+ ("  const slots = $('sqSlots'); slots.innerHTML = '';\n  for (let i = 0; i < sqMax; i++) {\n    const kk = sqSel[i], sl = document.createElement('button'); sl.className = 'slot' + (kk ? ' full' : '');",
+  "  const slots = $('sqSlots'); while (slots.children.length > sqMax) slots.lastChild.remove();\n  for (let i = 0; i < sqMax; i++) {\n"
+  "    const kk = sqSel[i], id = (kk || '') + '|' + LANG + '|' + (kk && save.look ? save.look[kk] || '' : ''), old = slots.children[i]; if (old && old._k === id) continue;   // posto uguale a prima: non si rifà\n"
+  "    const sl = document.createElement('button'); sl._k = id; sl.className = 'slot' + (kk ? ' full' : '');",
+  'old && old._k === id'),
+ ("    else sl.setAttribute('aria-label', 'Posto libero');\n    slots.appendChild(sl);",
+  "    else sl.setAttribute('aria-label', 'Posto libero');\n    old ? slots.replaceChild(sl, old) : slots.appendChild(sl);", 'old ? slots.replaceChild(sl, old)'),
+])
+print('squadra ok')
+
+# 7) i lavori di sottofondo (sfondo della battaglia, griglia della squadra, icone) si fermano un attimo quando tocchi lo schermo: prima rispondono i tocchi
+patch('game.html', [
+ ("const NG = (() => {", "let TOUCH_T = -1e9; addEventListener('pointerdown', () => { TOUCH_T = performance.now(); }, { capture: true, passive: true });\n"
+  "function inputBusy() { return performance.now() - TOUCH_T < 350 || !!(navigator.scheduling && navigator.scheduling.isInputPending && navigator.scheduling.isInputPending()); }   // un tocco appena fatto o in arrivo\n"
+  "const NG = (() => {", 'function inputBusy()'),
+ ("function sqBuildMore() {                                                    // squadra aperta prima che la griglia fosse pronta: 10 carte alla volta, senza bloccare\n  if ($('squad').hidden) return sqBuildIdle();",
+  "function sqBuildMore() {                                                    // squadra aperta prima che la griglia fosse pronta: 10 carte alla volta, senza bloccare\n  if ($('squad').hidden) return sqBuildIdle();\n  if (inputBusy()) return setTimeout(sqBuildMore, 100);                      // hai appena toccato: prima rispondo a te", 'if (inputBusy()) return setTimeout(sqBuildMore, 100);'),
+ ("  const step = dl => { if (running && !paused) return setTimeout(() => idleDo(step), 1500);   // in battaglia si aspetta: tutto il telefono per la battaglia",
+  "  const step = dl => { if (running && !paused) return setTimeout(() => idleDo(step), 1500);   // in battaglia si aspetta: tutto il telefono per la battaglia\n    if (inputBusy()) return setTimeout(() => idleDo(step), 200);", 'if (inputBusy()) return setTimeout(() => idleDo(step), 200);'),
+])
+print('tocchi ok')
+
+# 8) le figure delle carte nella griglia della squadra si disegnano solo quando si vedono (prima tutte e 80 appena aperta la schermata)
+patch('game.html', [
+ ("function sqBuild(n, list = DW.ROSTER, ms = 8) {",
+  "const SQ_TODO = new Set(); let SQ_IO = null, SQ_RAF = 0;\n"
+  "function sqLazy(c, kk) {                                                    // la figura della carta arriva quando la carta entra nello schermo\n"
+  "  if (!window.IntersectionObserver) return drawCard(c.querySelector('canvas'), kk);\n"
+  "  c._kk = kk; if (!SQ_IO) SQ_IO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { SQ_IO.unobserve(e.target); SQ_TODO.add(e.target); } sqLazyRun(); }, { rootMargin: '160px 0px' });\n"
+  "  SQ_IO.observe(c);\n"
+  "}\n"
+  "function sqLazyRun() {                                                      // poche figure per fotogramma, mai più di ~6 ms\n"
+  "  if (SQ_RAF || !SQ_TODO.size) return; SQ_RAF = requestAnimationFrame(() => { SQ_RAF = 0; const t0 = performance.now();\n"
+  "    for (const c of SQ_TODO) { if (performance.now() - t0 > 6) break; SQ_TODO.delete(c); c._seen = 1; drawCard(c.querySelector('canvas'), c._kk); }\n"
+  "    sqLazyRun(); });\n"
+  "}\n"
+  "function sqBuild(n, list = DW.ROSTER, ms = 8) {", 'function sqLazy(c, kk)'),
+ ("    drawCard(c.querySelector('canvas'), kk);\n    c.onclick = () => pickSquad(kk); longPress(c, () => openUnit(kk, 'squad'));",
+  "    sqLazy(c, kk);\n    c.onclick = () => pickSquad(kk); longPress(c, () => openUnit(kk, 'squad'));", 'sqLazy(c, kk);\n    c.onclick'),
+ ("  setTx(c.querySelector('.nm'), dispName(kk)); drawCard(c.querySelector('canvas'), kk); c.dataset.r",
+  "  setTx(c.querySelector('.nm'), dispName(kk)); if (c._seen || !c._kk) drawCard(c.querySelector('canvas'), kk); c.dataset.r", 'if (c._seen || !c._kk) drawCard'),
+])
+print('carte ok')

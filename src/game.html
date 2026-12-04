@@ -5088,6 +5088,8 @@ Object.assign(ICONW, {scimmie:120, sciame:120, ragno:110, lupetti:120, stregatto
 
 /* ================= grafica nuova dei personaggi (dal prototipo, in una scatola a parte: NG) ================= */
 const NG_LIGHT = () => L, NG_MODE = () => MODE, NG_FLASH = () => `rgba(${FLASHC},${FLASH})`, NG_CHAR = () => CHAR, NG_FC = () => [FLASHC, FLASH];
+let TOUCH_T = -1e9; addEventListener('pointerdown', () => { TOUCH_T = performance.now(); }, { capture: true, passive: true });
+function inputBusy() { return performance.now() - TOUCH_T < 350 || !!(navigator.scheduling && navigator.scheduling.isInputPending && navigator.scheduling.isInputPending()); }   // un tocco appena fatto o in arrivo
 const NG = (() => {
 let g = null;
 let H = 560, WW = 1300, VW = 1300, HOR = 318, LX = 150, CX = 1130, BASE = 400, S = 1, G0 = 372, DY = 150, OY = 0, T = 0, cam = 0, RAW = 0;
@@ -11092,6 +11094,7 @@ function nwPrep(v) {                                                         // 
   const me = NW_PREP = nwMake(v, key), f = nwFirst(v.p), order = [f, ...[0, 1, 2].filter(i => i !== f)];
   const step = () => {
     if (NW_PREP !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = order.find(j => !me.sets[j]); if (i == null) { NW_PREP = null; nwKeep(me); return; } me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11103,6 +11106,7 @@ function nwKeep(st) { NW_KEEP.unshift(st); while (NW_KEEP.length > 2) nwFree(NW_
 function nwMore(me) {                                                        // gli altri momenti del giorno: un pezzo ogni 30 ms, senza bloccare
   const step = () => {
     if (NWS !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = [me.first ?? 0, 0, 1, 2].find(j => !me.sets[j]); if (i == null) return; me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11361,6 +11365,7 @@ const idleDo = fn => window.requestIdleCallback ? requestIdleCallback(fn, {timeo
 function iconWarm() {                                                       // dopo l'apertura, piano piano: le icone della squadra pronte prima di servire
   const todo = DW.ROSTER.map(k => [k]).concat(Object.entries(LOOKS).map(([id, L]) => [L.k === 'drago' ? 'goblin' : L.k, L.k === 'drago' ? null : id]), GOODS.concat(Object.keys(DW.ELITE)).map(k => [vis(k)])), scratch = document.createElement('canvas'); scratch.width = 112; scratch.height = 104;   // cattivi, buoni e boss, aspetti speciali
   const step = dl => { if (running && !paused) return setTimeout(() => idleDo(step), 1500);   // in battaglia si aspetta: tutto il telefono per la battaglia
+    if (inputBusy()) return setTimeout(() => idleDo(step), 200);
     const t0 = performance.now(), bud = dl && dl.timeRemaining ? Math.max(2, Math.min(6, dl.timeRemaining() - 1)) : 3; do { const [k, lk] = todo.shift(); if (DW.U[k] || k === 'drago') drawIcon(scratch, k, lk); } while (todo.length && performance.now() - t0 < bud); if (todo.length) idleDo(step); else idleDo(sqBuildIdle); };   // pochi millesimi alla volta: pezzi piccoli; alla fine si prepara anche la griglia della squadra
   setTimeout(() => idleDo(step), 3000);
 }
@@ -12214,16 +12219,28 @@ const deckOpen = i => worldOpen(DECK_AT[i]);
 function setTx(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; }   // scrive solo se il testo cambia (niente lavoro inutile)
 function sqPaint(kk, c) {                                                   // una carta della griglia: nome, lucchetto, costo e livello di adesso
   const sec = !!secretLocked(kk), lock = !isUnlocked(kk);
-  setTx(c.querySelector('.nm'), dispName(kk)); drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
+  setTx(c.querySelector('.nm'), dispName(kk)); if (c._seen || !c._kk) drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
   c.classList.toggle('lock', lock);
   const lk = c.querySelector('.lk'); lk.hidden = !lock; setTx(lk, lock ? lockText(kk) : '');
   setTx(c.querySelector('.cs'), lock ? DW.U[kk].cost : `${DW.U[kk].cost} · Liv ${unitLv(kk)}`);
 }
 function sqBuildMore() {                                                    // squadra aperta prima che la griglia fosse pronta: 10 carte alla volta, senza bloccare
   if ($('squad').hidden) return sqBuildIdle();
-  const before = new Set(Object.keys(sqCards)), done = sqBuild(10, forgeFiltered(sqF).concat(DW.ROSTER));
-  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) sqPaint(kk, c);
-  sqFilter(); renderSquad(); if (!done) setTimeout(sqBuildMore, 30);
+  if (inputBusy()) return setTimeout(sqBuildMore, 100);                      // hai appena toccato: prima rispondo a te
+  const before = new Set(Object.keys(sqCards)), done = sqBuild(6, forgeFiltered(sqF).concat(DW.ROSTER), 6);
+  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) { sqPaint(kk, c); const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
+  sqFilter(); if (done) renderSquad(); else setTimeout(sqBuildMore, 60);   // i posti della squadra si rifanno una volta sola, alla fine
+}
+const SQ_TODO = new Set(); let SQ_IO = null, SQ_RAF = 0;
+function sqLazy(c, kk) {                                                    // la figura della carta arriva quando la carta entra nello schermo
+  if (!window.IntersectionObserver) return drawCard(c.querySelector('canvas'), kk);
+  c._kk = kk; if (!SQ_IO) SQ_IO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { SQ_IO.unobserve(e.target); SQ_TODO.add(e.target); } sqLazyRun(); }, { rootMargin: '160px 0px' });
+  SQ_IO.observe(c);
+}
+function sqLazyRun() {                                                      // poche figure per fotogramma, mai più di ~6 ms
+  if (SQ_RAF || !SQ_TODO.size) return; SQ_RAF = requestAnimationFrame(() => { SQ_RAF = 0; const t0 = performance.now();
+    for (const c of SQ_TODO) { if (performance.now() - t0 > 6) break; SQ_TODO.delete(c); c._seen = 1; drawCard(c.querySelector('canvas'), c._kk); }
+    sqLazyRun(); });
 }
 function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la griglia dei cattivi: si costruisce una volta sola, anche a pezzi (al massimo n carte e pochi millesimi alla volta)
   const grid = $('sqGrid'), t0 = performance.now();
@@ -12231,7 +12248,7 @@ function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la
     if (sqCards[kk]) continue; if (n-- <= 0 || performance.now() - t0 > ms) return false;
     const c = document.createElement('button'); c.className = 'card2'; c.dataset.r = RAR[kk] || 0;
     c.innerHTML = `<span class="badge" hidden></span><canvas width="112" height="104"></canvas><span class="nm">${dispName(kk)}</span><span class="cs">${DW.U[kk].cost}</span><span class="lk" hidden></span>`;
-    drawCard(c.querySelector('canvas'), kk);
+    sqLazy(c, kk);
     c.onclick = () => pickSquad(kk); longPress(c, () => openUnit(kk, 'squad'));
     grid.appendChild(c); sqCards[kk] = c;
   }
@@ -12266,12 +12283,13 @@ function pickSquad(kk) {
 }
 function renderSquad() {
   for (const [kk, c] of Object.entries(sqCards)) { const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
-  const slots = $('sqSlots'); slots.innerHTML = '';
+  const slots = $('sqSlots'); while (slots.children.length > sqMax) slots.lastChild.remove();
   for (let i = 0; i < sqMax; i++) {
-    const kk = sqSel[i], sl = document.createElement('button'); sl.className = 'slot' + (kk ? ' full' : '');
+    const kk = sqSel[i], id = (kk || '') + '|' + LANG + '|' + (kk && save.look ? save.look[kk] || '' : ''), old = slots.children[i]; if (old && old._k === id) continue;   // posto uguale a prima: non si rifà
+    const sl = document.createElement('button'); sl._k = id; sl.className = 'slot' + (kk ? ' full' : '');
     if (kk) { sl.innerHTML = `<canvas width="112" height="104"></canvas><span>${SHORT[kk]}</span>`; drawIcon(sl.querySelector('canvas'), kk); sl.onclick = () => pickSquad(kk); sl.setAttribute('aria-label', `Togli ${SHORT[kk]}`); }
     else sl.setAttribute('aria-label', 'Posto libero');
-    slots.appendChild(sl);
+    old ? slots.replaceChild(sl, old) : slots.appendChild(sl);
   }
   $('sqGo').disabled = !sqSel.length;
   const avg = sqSel.length ? Math.round(sqSel.reduce((a, k) => a + DW.U[k].cost, 0) / sqSel.length) : 0;   // costo medio del mazzo: dice se è veloce o lento
@@ -12371,7 +12389,7 @@ $('fgSort').onchange = () => { fgF.sort = $('fgSort').value; try { localStorage.
 try { const v = localStorage.getItem('dw_fgsort'); if (v && [...$('fgSort').options].some(o => o.value === v)) { fgF.sort = v; $('fgSort').value = v; } } catch (e) {}   // l'ordine scelto nella Fucina resta
 function sqFilter() {                                                      // nel mazzo: le carte che non c'entrano si nascondono, le altre si mettono in ordine
   const ks = forgeFiltered(sqF), pos = new Map(ks.map((k, i) => [k, i]));
-  for (const [kk, c] of Object.entries(sqCards)) { c.hidden = !pos.has(kk); c.style.order = pos.has(kk) ? pos.get(kk) : 999; }
+  for (const [kk, c] of Object.entries(sqCards)) { const h = !pos.has(kk), o = String(h ? 999 : pos.get(kk)); if (c.hidden !== h) c.hidden = h; if (c.style.order !== o) c.style.order = o; }   // si scrive solo se cambia
   let n = $('sqNone'); if (!ks.length) { if (!n) { n = document.createElement('p'); n.className = 'fgNone'; n.id = 'sqNone'; n.textContent = 'Nessun cattivo con questi filtri.'; $('sqGrid').appendChild(n); } } else if (n) n.remove();
 }
 $('sqQ').oninput = () => { sqF.q = $('sqQ').value; sqFilter(); };
@@ -12813,9 +12831,12 @@ function battleLight() {                                                    // g
   return p;
 }
 let last = performance.now(), acc = 0;
+let FSKIP = 0, SQ_EL = null;
+const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta
 function frame(now) {
   requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
-  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; lqTick(rdt); resTick(rdt); lqLater(); resLater();
+  const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi
+  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();
   let dt = rdt;
   if (hitstop > 0) { hitstop -= rdt; dt = rdt * .08; }                     // il mondo si ferma un istante sul colpo
   hitCd -= rdt;

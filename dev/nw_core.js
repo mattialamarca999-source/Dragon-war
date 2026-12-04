@@ -81,6 +81,7 @@ function nwPrep(v) {                                                         // 
   const me = NW_PREP = nwMake(v, key), f = nwFirst(v.p), order = [f, ...[0, 1, 2].filter(i => i !== f)];
   const step = () => {
     if (NW_PREP !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = order.find(j => !me.sets[j]); if (i == null) { NW_PREP = null; nwKeep(me); return; } me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -92,6 +93,7 @@ function nwKeep(st) { NW_KEEP.unshift(st); while (NW_KEEP.length > 2) nwFree(NW_
 function nwMore(me) {                                                        // gli altri momenti del giorno: un pezzo ogni 30 ms, senza bloccare
   const step = () => {
     if (NWS !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = [me.first ?? 0, 0, 1, 2].find(j => !me.sets[j]); if (i == null) return; me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
