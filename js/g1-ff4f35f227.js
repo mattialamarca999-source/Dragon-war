@@ -2945,6 +2945,7 @@ function drawThemeFx() {                                                   // ne
 function sun() { return {x:640, y:-300 + L.p * 420}; }
 function moonPos() { return {x:380, y:lerp(80, -300, ease(clamp01((L.p - .45) / .55)))}; }
 function drawSkyScreen() {
+  if (NWON && NG.nw && NG.nw.ready && NG.nw.ready()) return;                 // lo sfondo dei mondi copre già tutto lo schermo
   const hy = Math.max(10, groundY - 80 * k);
   const g = ctx.createLinearGradient(0, 0, 0, hy);
   g.addColorStop(0, L.sky[0]); g.addColorStop(.4, L.sky[1]); g.addColorStop(.75, L.sky[2]); g.addColorStop(1, L.sky[3]);
@@ -2969,6 +2970,7 @@ const OBST_BY_NAME = [                                                     // se
 const ROADC = {bosco:'#a07a50', brema:'#b08850', ghiaccio:'#f4f8ff', miniera:'#6a5e58', mare:'#e8d4a0', balocchi:'#f0b8d0', ballo:'#e8e2d8', torre:'#8a7258', marzapane:'#f2c8a0',
   lietofine:'#d8c8a0', isola:'#e8d4a0', meraviglie:'#c8b4d8', deserto:'#e8c888', ghiaccioeterno:'#e8f4ff', specchi:'#d8dcec'};
 const OBST_OFF = new Set(['campo', 'crepa', 'cristalli', 'gelo', 'alghe', 'siepe', 'fossato', 'rovi', 'dune', 'argento']);   // tolti: al loro posto c'è uno di quelli buoni del mondo
+const obSeed = () => { const lv = s && s.lv; return lv ? 1 + (lv.world || 0) * 37 + (lv.castle || 0) * 11 : 0; };   // ogni castello la sua forma d'ostacolo
 function obstKind() {
   const lv = s && s.lv; if (!lv) return null;
   const nm = lv.name || '', hit = OBST_BY_NAME.find(([re]) => re.test(nm)); if (hit && !OBST_OFF.has(hit[1])) return hit[1];
@@ -3089,7 +3091,7 @@ function drawObstacle() {
 let NWON = false, nwHeadW = null, nwDS = 1, dragonHead = {x:110, y:172};
 function nwOn() {                                                          // in battaglia: sfondo, tana e castello nuovi
   if (GALLERY || !s || !s.base || !s.castle || !NG.nw || !(P34 ? s.lv : inMenu || inStory)) return false;   // anche nel menu, dietro i pulsanti
-  return NG.nw.ensure({lazy:inMenu && !inStory && time < 4, th:TH, ob:P34 ? obstKind() : null, l:cam.x - 30, r:cam.x + W / k + 30, t:-groundY / k - 30, b:(H - groundY) / k + 2, dy:DY, px:k * DPR0, p:lightP, spr:Math.max(1, BS / .78)});
+  return NG.nw.ensure({lazy:inMenu && !inStory && time < 4, th:TH, ob:P34 ? obstKind() : null, sd:P34 ? obSeed() : 0, l:cam.x - 30, r:cam.x + W / k + 30, t:-groundY / k - 30, b:(H - groundY) / k + 2, dy:DY, px:k * DPR0, p:lightP, spr:Math.max(1, BS / .78)});
 }
 let BATTLE_WH = (() => { try { return JSON.parse(localStorage.getItem('dw_bwh') || 'null'); } catch (e) { return null; } })();   // misure del campo nell'ultima battaglia (con la barra delle carte), ricordate anche alla prossima apertura
 function battleView(w2, h2) {                                              // la stessa vista che calcola resize() in battaglia, senza cambiare niente
@@ -3102,8 +3104,8 @@ function nwPrepBattle(w, c) {                                               // m
   if (!wh) { let tmp = null; if (!$('unitRow').querySelector('.ub')) { tmp = document.createElement('button'); tmp.className = 'ub'; tmp.innerHTML = '<kbd>1</kbd><canvas width="112" height="104"></canvas><span class="nm">x</span><span class="cs">1</span>'; $('unitRow').insertBefore(tmp, $('fireBtn')); }   // la prima volta la barra delle carte è vuota: una carta finta per misurarla giusta
     document.body.classList.remove('inMenu'); const r = $('stage').getBoundingClientRect(); wh = [r.width, r.height]; document.body.classList.add('inMenu'); if (tmp) tmp.remove(); }   // si misura il campo come sarà in battaglia (niente si vede: si rimette subito)
   const sv = s.lv, lv = DW.levelOf(w, c), p = sqOpt.hard || lv.night ? 1 : w === 7 ? .5 : 0;
-  let ob; try { s.lv = lv; ob = obstKind(); } finally { s.lv = sv; }
-  NG.nw.prep(Object.assign({th:DW.WORLDS[w].theme, ob, p}, battleView(wh[0], wh[1])));
+  let ob, sd; try { s.lv = lv; ob = obstKind(); sd = obSeed(); } finally { s.lv = sv; }
+  NG.nw.prep(Object.assign({th:DW.WORLDS[w].theme, ob, sd, p}, battleView(wh[0], wh[1])));
 }
 function nwPlace(xs, floor, need) {                                       // la soglia della grotta / del portone dove nascono i personaggi; e tutto dentro lo schermo
   const sp = dyAt(xs, .5), s = Math.min(Math.max(1, BS / .78), Math.max(.3, (sp + groundY / k - 34) / need));
@@ -4197,6 +4199,32 @@ function unitParams(u) {
   const bt = (time + u.id * 1.37) % 4.2, blink = bt < .14 ? Math.abs(Math.cos(bt / .14 * Math.PI)) : 1;
   return {ph:time * d.spd / 7.5 + u.id, walking, t:time + u.id, blink, arm:pz.arm, lean:pz.lean + (u.kb > 0 ? -.28 : 0), sq:pz.sq, id:u.id, van:u.disg && DW.U[u.k].vanish || (GALLERY && u.k === 'stregatto' && time % 6 > 3) ? 1 : 0, hpf:GALLERY && u.k === 'idra' ? .5 + .5 * Math.cos(time * .6) : u.max ? u.hp / u.max : 1, hyde:u.hyde || (GALLERY && u.k === 'hyde' && time % 6 > 3) ? 1 : 0, look:unitLook(u), hit:(u.flash || 0) > .3};   // nel laboratorio l'Idra mette le teste e Jekyll si trasforma
 }
+let PW = [], PW_S = null, PW_X = null, PW_TS = null, PW_I = 0, FRAME_T0 = 0;
+function pwPlan() {                                                         // una battaglia finta, solo in memoria: dove passeranno i cattivi della squadra e i buoni di questo castello
+  const ks = [...new Set((s.hand || []).concat(s.queue || []))].filter(k => DW.U[k]);
+  try { PW_TS = structuredClone(s); } catch (e) { PW_TS = null; return; }
+  const ts = PW_TS; ts.units = []; ts.ev = []; ts.wallet.cur = 1e9; ts.hand = ks.slice(); ts.queue = []; PW_I = 0;
+  for (const k of ks) { try { DW.spawn(ts, k); } catch (e) {} }
+}
+function pwSim() {                                                          // mezzo secondo di battaglia finta: si annotano posti e pose
+  const ts = PW_TS; if (!ts) return; try { for (let j = 0; j < 30 && !ts.over; j++) DW.step(ts, 1 / 60); ts.ev = []; } catch (e) { PW_TS = null; return; }
+  for (const u of ts.units) { if (u.dead || !DRAW[vis(u.k)]) continue; const c = Object.assign({}, u);
+    if (u.st === 'walk') for (let f = 0; f < 10; f++) PW.push([c, 'w', f]); else for (let i = -4; i <= 4; i++) if (i) PW.push([c, 'a', i / 4]); }
+  if (++PW_I >= 16 || ts.over || PW.length > 900) PW_TS = null;
+}
+function pwTick() {                                                         // un po' alla volta: nel 3-2-1 fino a 9 ms per fotogramma, poi solo se il fotogramma è leggero
+  if (inMenu || !running || GALLERY || (typeof GUEST === 'function' && GUEST())) return;
+  if (PW_S !== s) { PW_S = s; PW = []; PW_TS = null; if (countT > 0) pwPlan(); }
+  if (!PW.length && !PW_TS) return;
+  const now = performance.now(), bud = countT > 0 ? 9 : (now - FRAME_T0 < 7 ? 2.5 : 0); if (!bud) return;
+  if (!PW_X) { const c = document.createElement('canvas'); c.width = c.height = 1; PW_X = c.getContext('2d'); }   // si disegna su un foglio da un pixel: conta solo l'immagine pronta che resta in memoria
+  const real = ctx, T = ctx.getTransform(), oldM = MODE; ctx = PW_X; ctx.setTransform(T);
+  try { while ((PW.length || PW_TS) && performance.now() - now < bud) { if (!PW.length) { pwSim(); continue; } const [u, kind, v] = PW.shift();
+      const sc = SC[vis(u.k)] * eScale(u.k) * CS * pz(u.x, u.y), dy = dyAt(u.x, u.y), o = unitParams(u);
+      if (kind === 'w') { o.walking = true; o.arm = 0; o.ph = v / 10 * Math.PI * 2 + .01; } else { o.walking = false; o.arm = v > 0 ? -1.5 * v : 1.3 * -v; }
+      if (NG.sprFree) NG.sprFree(); MODE = 'normal'; ctx.save(); ctx.translate(u.x, dy); ctx.scale(sc * (u.side ? -1 : 1), sc); CHAR = true; RIM = u.side ? -1 : 1; DRAW[vis(u.k)](o); ctx.restore(); } }
+  catch (e) { PW = []; PW_TS = null; } finally { ctx = real; MODE = oldM; if (NG.sprFree) NG.sprFree(); }
+}
 function drawUnits(dt) {
   const list = s.units.slice().sort((a, b) => dyAt(a.x, a.y) - dyAt(b.x, b.y));
   const withShadow = list.length <= 18;
@@ -4375,14 +4403,16 @@ const lightCv = document.createElement('canvas'); const lctx = lightCv.getContex
    Qualità: 3 alte, 2 medie, 1 basse; «auto» misura la fluidità in battaglia e si regola da sola. */
 let LQ_SET = (() => { try { return localStorage.getItem('dw_luci') || 'auto'; } catch (e) { return 'auto'; } })();
 let LQ = LQ_SET === 'auto' ? 2 : +LQ_SET || 2;                                  // in automatico si parte dalle medie: sale solo se il telefono è fluido
-const LQ_FT = [];
+const LQ_FT = []; let LQ_NEXT = null;
+const LIVE = () => typeof running !== 'undefined' && running && !paused && !ended && !inMenu && countT <= 0;   // si sta combattendo: niente cambi visibili
 function lqTick(rdt) {                                                       // automatico: se i fotogrammi rallentano, luci più leggere (e viceversa)
   if (LQ_SET !== 'auto' || document.hidden || !NWON) { LQ_FT.length = 0; return; }   // anche nel menu, non solo in battaglia
   LQ_FT.push(rdt); if (LQ_FT.length < 60) return;
   const a = LQ_FT.slice().sort((x, y) => x - y), med = a[30]; LQ_FT.length = 0;
-  if (med > 1 / 42 && LQ > 1) LQ--; else if (med < 1 / 57 && LQ < 3) LQ++;
+  const cur = LQ_NEXT ?? LQ; if (med > 1 / 42 && cur > 1) LQ_NEXT = cur - 1; else if (med < 1 / 57 && cur < 3) LQ_NEXT = cur + 1;
 }
-function lqSet(v) { LQ_SET = v; LQ = v === 'auto' ? 2 : +v; try { localStorage.setItem('dw_luci', v); } catch (e) {} }
+function lqLater() { if (LQ_NEXT != null && !LIVE()) { if (LQ_SET === 'auto') LQ = LQ_NEXT; LQ_NEXT = null; } }   // il cambio deciso si fa al momento giusto
+function lqSet(v) { LQ_SET = v; LQ_NEXT = null; LQ = v === 'auto' ? 2 : +v; try { localStorage.setItem('dw_luci', v); } catch (e) {} }
 const LX_SPR = {};
 function lxSpr(rgb, kind) {                                                  // gli aloni pronti: «led» (nucleo bianco + colore + bagliore), «soft», «hole» (per bucare il buio), «pool» (pozza a terra)
   const key = rgb + '|' + kind; let c = LX_SPR[key]; if (c) return c;
@@ -4428,6 +4458,11 @@ function lxFlash(f, t) {                                                     // 
 }
 let LXM = null, LXMC = null, LXA = null, LXAC = null;
 function lxBuf(c, x, lw, lh) { if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; } x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, lw, lh); }
+let LX_ODD = 0, LX_SUNS = null;
+function LX_HALF(lw, lh) {                                                   // tanti personaggi: i fogli luce si rifanno un fotogramma sì e uno no
+  if (inMenu || !LXM || LXM.width !== lw || LXM.height !== lh) return false; let n = 0; for (const u of s.units) if (!u.dead && ++n > 30) break;
+  return n > 30 && !!(LX_ODD ^= 1);
+}
 function nwLights() {                                                         // luce «a candela»: sorgenti piccole, alone caldo corto, ombre fredde mai nere; due fogli a bassa risoluzione
   const d = L.dark, S = L.S, day = 1 - d, fire = dragon.fireT > 0 ? Math.min(1, dragon.fireT) : 0, q = LQ, t = time;
   const src = (NG.nw && NG.nw.lights && NG.nw.lights()) || [], sp = NG.nw && NG.nw.sun ? NG.nw.sun() : null;
@@ -4437,7 +4472,8 @@ function nwLights() {                                                         //
   const sc = q >= 3 ? .5 : q === 2 ? .34 : .25, lw = Math.max(1, Math.ceil(W * sc)), lh = Math.max(1, Math.ceil(H * sc)), world = c => c.setTransform(k * sc, 0, 0, k * sc, -cam.x * k * sc, groundY * sc);
   if (!LXM) { LXM = document.createElement('canvas'); LXMC = LXM.getContext('2d'); LXA = document.createElement('canvas'); LXAC = LXA.getContext('2d'); }
   // 1) il foglio dell'ombra: di notte un buio grigio-verde (mai nero), più leggero lontano (foschia); le luci lo bucano e il buio torna in fretta
-  const m = LXMC; lxBuf(LXM, m, lw, lh); const hy = Math.max(0, Math.min(lh, groundY * sc));
+  const m = LXMC, hy = Math.max(0, Math.min(lh, groundY * sc)), skip = LX_HALF(lw, lh);
+  if (!skip) { lxBuf(LXM, m, lw, lh);
   if (d > .02) {
     const gg = m.createLinearGradient(0, 0, 0, lh); gg.addColorStop(0, `rgba(28,34,42,${.32 * d})`); gg.addColorStop(hy / lh * .9, `rgba(22,28,32,${.4 * d})`); gg.addColorStop(1, `rgba(10,13,16,${.55 * d})`);
     m.fillStyle = gg; m.fillRect(0, 0, lw, lh);
@@ -4451,13 +4487,13 @@ function nwLights() {                                                         //
   }
   if (S > .02) { const gs = m.createLinearGradient(0, 0, 0, lh); gs.addColorStop(0, `rgba(255,120,60,${.05 * S})`); gs.addColorStop(Math.min(.9, hy / lh + .05), `rgba(220,90,80,${.05 * S})`); gs.addColorStop(1, `rgba(60,26,70,${.16 * S})`); m.fillStyle = gs; m.fillRect(0, 0, lw, lh); }   // al tramonto: aria arancio in alto, ombre viola in basso   // al tramonto le ombre diventano viola
   m.globalAlpha = lerp(.22, .58, d) + .1 * S; m.drawImage(lxVig(), 0, 0, lw, lh); m.globalAlpha = 1;
+  }
   ctx.save(); ctx.drawImage(LXM, 0, 0, lw, lh, 0, 0, W, H); ctx.restore();
   // 2) il foglio della luce, fuso «morbido» (screen: scalda senza mai bruciare il bianco)
-  const a = LXAC; lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';
+  const a = LXAC, nl = .12 + .88 * d; let sunS = null; if (!skip) { lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';
   if (S > .02) { const gw = a.createLinearGradient(0, 0, 0, lh); gw.addColorStop(0, `rgba(255,150,90,${.14 * S})`); gw.addColorStop(Math.min(.95, hy / lh + .05), `rgba(255,120,70,${.08 * S})`); gw.addColorStop(1, 'rgba(200,80,70,0)'); a.fillStyle = gw; a.fillRect(0, 0, lw, lh); }   // aria arancio e rosa
   const wd = day * (1 - S);
   if (wd > .02) { const gd = a.createLinearGradient(0, 0, 0, lh); gd.addColorStop(0, `rgba(255,226,180,${.07 * wd})`); gd.addColorStop(.6, 'rgba(255,226,180,0)'); a.fillStyle = gd; a.fillRect(0, 0, lw, lh); }   // di giorno solo un filo di calore in alto
-  let sunS = null;
   if (sp && !sp.noSun && d < .9) {
     const ws = S * (1 - d), wd2 = (1 - S) * (1 - d), A = clamp01(ws + wd2);
     if (A > .02) { const sx = (sp.day.x * wd2 + sp.set.x * ws) / A, sy = (sp.day.y * wd2 + sp.set.y * ws) / A, x = (sx - cam.x) * k * sc, y = (groundY + sy * k) * sc, M = Math.max(lw, lh);
@@ -4476,6 +4512,7 @@ function nwLights() {                                                         //
   for (const [x, y, al, f] of ffPos) { lxDraw(a, lxSpr(f.c[0], 'soft'), x, y, 40 * f.sz, al * .5);
     if (q >= 3) { for (let j = 1; j <= 2; j++) { const [px, py] = lxFly(f, t - j * .08); lxDraw(a, lxSpr(f.c[0], 'soft'), px, py, (8 - j) * f.sz, al * .35 / j); }
       if (y > -40) lxDraw(a, lxSpr(f.c[0], 'soft'), x, Math.max(y + 26, 4), 38 * f.sz, al * .22, .32); } }
+  LX_SUNS = sunS; } else sunS = LX_SUNS;
   ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.drawImage(LXA, 0, 0, lw, lh, 0, 0, W, H);
   // 3) i punti nitidi: fiammelle piccole color crema (mai bianco pieno), il sole basso del tramonto, le lucciole
   ctx.globalCompositeOperation = 'lighter';
@@ -4546,10 +4583,13 @@ function resTick(rdt) {                                                    // fo
   if (document.hidden || paused || GALLERY) { RES_FT.length = 0; return; }
   RES_FT.push(rdt); if (RES_FT.length < 40) return;
   const a = RES_FT.sort((x, y) => x - y), med = a[20], p80 = a[32]; RES_FT.length = 0;
-  if (p80 > 1 / 45 && RES > .6) { RES = Math.round((RES - .1) * 10) / 10; RES_GOOD = 0; resApply(); }
-  else if (med < 1 / 57 && p80 < 1 / 50 && RES < 1) { if (++RES_GOOD >= 4) { RES = Math.round((RES + .1) * 10) / 10; RES_GOOD = 0; resApply(); } }
-  else RES_GOOD = 0;
+  const cur = RES_NEXT ?? RES;
+  if (p80 > 1 / 45 && cur > .6) { if (++RES_BAD >= 2) { RES_NEXT = Math.round((cur - .1) * 10) / 10; RES_BAD = 0; } RES_GOOD = 0; }   // due misure lente di fila, non uno scatto solo
+  else if (med < 1 / 57 && p80 < 1 / 50 && cur < 1) { RES_BAD = 0; if (++RES_GOOD >= 4) { RES_NEXT = Math.round((cur + .1) * 10) / 10; RES_GOOD = 0; } }
+  else { RES_GOOD = 0; RES_BAD = 0; }
 }
+let RES_NEXT = null, RES_BAD = 0;
+function resLater() { if (RES_NEXT != null && !LIVE()) { if (RES_NEXT !== RES) { RES = RES_NEXT; resApply(); } RES_NEXT = null; } }   // la nitidezza cambia solo fuori dal combattimento
 function resApply() { try { localStorage.setItem('dw_res', String(RES)); } catch (e) {} if (NG.setRes) NG.setRes(RES); resize(); }
 let DY = 28, P34 = false;                                                 // profondità del campo: in battaglia la telecamera è alzata (vista 3/4)
 const PATH = x => { if (x == null || isNaN(x)) return .5; const b = s && s.base ? s.base.x : 70, c = s && s.castle ? s.castle.x : 930; return Math.sin(Math.PI * Math.max(0, Math.min(1, (x - b) / (c - b)))); };
@@ -4649,8 +4689,9 @@ const toasted = new Set();
 function toastOnce(t) { if (!toasted.has(t)) { toasted.add(t); toast(t); } }   // spiega un'abilità la prima volta che succede
 
 /* ================= dimensioni ================= */
-function resize() {
+function resize(ro) {
   const r = $('stage').getBoundingClientRect();
+  if (Array.isArray(ro) && running && !inMenu && W > 0 && Math.abs(r.width - W) < 2 && Math.abs(r.height - H) < Math.max(24, H * .06)) return;   // pochi pixel: la tela si allarga da sola, senza rifare la scena
   DPR0 = Math.min(2, window.devicePixelRatio || 1); dpr = Math.max(.75, DPR0 * RES); if (NG.setRes) NG.setRes(dpr / DPR0);
   W = r.width; H = r.height;
   cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
@@ -5077,6 +5118,8 @@ Object.assign(ICONW, {scimmie:120, sciame:120, ragno:110, lupetti:120, stregatto
 
 /* ================= grafica nuova dei personaggi (dal prototipo, in una scatola a parte: NG) ================= */
 const NG_LIGHT = () => L, NG_MODE = () => MODE, NG_FLASH = () => `rgba(${FLASHC},${FLASH})`, NG_CHAR = () => CHAR, NG_FC = () => [FLASHC, FLASH];
+let TOUCH_T = -1e9; addEventListener('pointerdown', () => { TOUCH_T = performance.now(); }, { capture: true, passive: true });
+function inputBusy() { return performance.now() - TOUCH_T < 350 || !!(navigator.scheduling && navigator.scheduling.isInputPending && navigator.scheduling.isInputPending()); }   // un tocco appena fatto o in arrivo
 const NG = (() => {
 let g = null;
 let H = 560, WW = 1300, VW = 1300, HOR = 318, LX = 150, CX = 1130, BASE = 400, S = 1, G0 = 372, DY = 150, OY = 0, T = 0, cam = 0, RAW = 0;
@@ -5091,10 +5134,12 @@ const dk = (c, k = .5) => mix(c, '#1b1238', k), lt = (c, k = .4) => mix(c, '#fff
 const E = (x, y, rx, ry, rot = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, 7); return p; };
 const SP = s => new Path2D(s);
 const PL = a => { const p = new Path2D(); p.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) p.lineTo(a[i], a[i + 1]); p.closePath(); return p; };
-function F(p, col, glow) { if (glow) { g.save(); g.shadowColor = glow; g.shadowBlur = 14; } g.fillStyle = col; g.fill(p); if (glow) g.restore(); }
+function F(p, col, glow) { if (p && p._ob && typeof col === 'string' && !glow) { g.save(); g.filter = `blur(${((col.charCodeAt(3) === 97 ? 15 : 2.6) * S).toFixed(1)}px)`; g.fillStyle = col; g.fill(p); g.restore(); return; }   // ombre larghe e sfumate, rive con il bordo morbido
+  if (glow) { g.save(); g.shadowColor = glow; g.shadowBlur = 14; } g.fillStyle = col; g.fill(p); if (glow) g.restore(); }
 function L(p, col, w) { g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col; g.lineWidth = w; g.stroke(p); }
 // volume: contorno pulito + colore + luce in alto a sinistra + ombra viola in basso a destra
 function V(p, col, cx, cy, r, ow = 2.4) {
+  if (p && p._ob && !ow) { g.save(); g.filter = `blur(${(2.6 * S).toFixed(1)}px)`; g.fillStyle = col; g.fill(p); g.restore(); return; }   // la riva dell'ostacolo: bordo morbido
   g.lineJoin = 'round'; if (ow) { g.strokeStyle = dk(col, .7); g.lineWidth = ow * 2; g.stroke(p); }
   g.fillStyle = col; g.fill(p); g.save(); g.clip(p);
   const gr = g.createRadialGradient(cx - r * .45, cy - r * .55, r * .05, cx, cy, r * 1.25);
@@ -10183,16 +10228,26 @@ function buildLayers() {
 }
 // ---------- l'ostacolo in mezzo alla curva: la sua forma (sempre la stessa) e 26 modi di riempirla ----------
 let OBG = { inside: () => false };
-function obGeo() {
-  let q = 11; const R = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  const yT = G0 + 16, bot = x => G0 + (.78 * DEP(x, 0) - .09) * DY, xs = [];
-  for (let x = LX + 40; x <= CX - 40; x += 12) if (bot(x) > yT + 26) xs.push(x);
-  const x0 = xs[0], x1 = xs[xs.length - 1], cx = (x0 + x1) / 2, cy = (yT + bot(cx)) / 2, wob = xs.map((_, i) => Math.sin(i * .9 + R() * 6) * 3 + Math.sin(i * .37) * 5);
-  const shape = (sh, jag = 1, dy = 0) => { const p = new Path2D(), pt = (x, y) => [cx + (x - cx) * sh, cy + (y - cy) * sh + dy];
-    xs.forEach((x, i) => { const [a, b] = pt(x, yT + wob[i] * .4 * jag); i ? p.lineTo(a, b) : p.moveTo(a, b); });
-    for (let i = xs.length - 1; i >= 0; i--) { const [a, b] = pt(xs[i], bot(xs[i]) + wob[i] * jag); p.lineTo(a, b); } p.closePath(); return p; };
-  const inside = (x, y, sh = 1) => { if (x < cx + (x0 - cx) * sh || x > cx + (x1 - cx) * sh) return false; return y > cy + (yT - cy) * sh && y < cy + (bot(x) - cy) * sh; };
-  const pts = (n, sh, ring) => { const out = []; for (let t = 0; out.length < n && t < n * 60; t++) { const x = x0 + R() * (x1 - x0), y = yT - 6 + R() * (bot(cx) - yT + 12); if (inside(x, y, sh) && (!ring || !inside(x, y, ring))) out.push({ x, y, r: R() }); } return out.sort((a, b) => a.y - b.y); };
+function obGeo() {                                                            // la forma dell'ostacolo: dentro la curva della strada, diversa per ogni castello (OBSD)
+  let q = 11 + ((OBSD | 0) * 7919) % 2000000; const R = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 5; i++) R();
+  const yT = G0 + 16, bot0 = x => G0 + (.78 * DEP(x, 0) - .09) * DY, all = [];
+  for (let x = LX + 40; x <= CX - 40; x += 12) if (bot0(x) > yT + 26) all.push(x);
+  const tl = R() * 70, tr = R() * 70, xs = all.filter(x => x >= all[0] + tl && x <= all[all.length - 1] - tr);   // più corta da una parte o dall'altra
+  const x0 = xs[0], x1 = xs[xs.length - 1], cx = (x0 + x1) / 2, cy = (yT + bot0(cx)) / 2;
+  const aT = 6 + R() * 22, aB = 6 + R() * 26, f1 = .6 + R() * .9, f2 = .8 + R() * 1.1, p1 = R() * 6.3, p2 = R() * 6.3, pw = .45 + R() * .3;   // gobbe sopra e sotto
+  const wob = xs.map((_, i) => Math.sin(i * .9 + R() * 6) * 3 + Math.sin(i * .37 + p1) * 5);
+  const RX = Math.max(1, (x1 - x0) / 2), RB = (bot0(cx) - cy) * (.5 + R() * .4), RT = (cy - yT) * (.75 + R() * .25);   // un ovale storto: niente punta a «V» in fondo
+  const edge = (i, jag) => { const x = xs[i], u = (x - x0) / Math.max(1, x1 - x0), env = Math.pow(Math.max(0, Math.sin(Math.PI * u)), pw), mid = (yT + bot0(x)) / 2;   // a lente: le punte si chiudono morbide
+    const t = yT + aT * (.5 + .5 * Math.sin(u * 6.283 * f1 + p1)) + wob[i] * .6 * jag, b = bot0(x) - aB * (.5 + .5 * Math.sin(u * 6.283 * f2 + p2)) + wob[i] * jag;
+    const e = Math.sqrt(Math.max(0, 1 - Math.pow((x - cx) / RX, 2))), t2 = Math.max(t, cy - RT * e + wob[i] * .6 * jag), b2 = Math.min(b, cy + RB * e + wob[i] * jag);
+    return [mid - (mid - t2) * env, mid + (Math.max(t2 + 4, b2) - mid) * env]; };
+  const E1 = xs.map((_, i) => edge(i, 1)), at = x => { const f = Math.max(0, Math.min(xs.length - 1, (x - x0) / 12)), i = Math.floor(f), j = Math.min(xs.length - 1, i + 1), w = f - i; return [E1[i][0] * (1 - w) + E1[j][0] * w, E1[i][1] * (1 - w) + E1[j][1] * w]; };
+  const bot = x => at(x)[1];
+  const shape = (sh, jag = 1, dy = 0) => { const p = new Path2D(), pt = (x, y) => [cx + (x - cx) * sh, cy + (y - cy) * sh + dy], E = xs.map((_, i) => edge(i, jag));
+    xs.forEach((x, i) => { const [a, b] = pt(x, E[i][0]); i ? p.lineTo(a, b) : p.moveTo(a, b); });
+    for (let i = xs.length - 1; i >= 0; i--) { const [a, b] = pt(xs[i], E[i][1]); p.lineTo(a, b); } p.closePath(); p._ob = 1; return p; };
+  const inside = (x, y, sh = 1) => { if (x < cx + (x0 - cx) * sh || x > cx + (x1 - cx) * sh) return false; const [t, b] = at(cx + (x - cx) / sh); return y > cy + (t - cy) * sh && y < cy + (b - cy) * sh; };
+  const pts = (n, sh, ring) => { const out = []; for (let t = 0; out.length < n && t < n * 60; t++) { const x = x0 + R() * (x1 - x0), y = yT - 6 + R() * (bot0(cx) - yT + 12); if (inside(x, y, sh) && (!ring || !inside(x, y, ring))) out.push({ x, y, r: R() }); } return out.sort((a, b) => a.y - b.y); };
   OBG = { x0, x1, cx, cy, yT, bot, shape, inside, pts, R, ps: y => .5 + (y - G0) / DY * .7 };
 }
 const OBS = {};
@@ -10988,8 +11043,8 @@ WORLDS.oni = { name: 'Isola degli Oni', seed: 203, ob: ['torii', 'sakura', 'onse
 
 // --- i mondi nel gioco: lo sfondo si disegna una volta per ogni ora del giorno; tana e castello in fogli a parte (così tremano, sprofondano, si girano) ---
 const NW_SX = 860 / 980;                                                     // 1 unità del prototipo = 0,8776 unità del gioco (tana→castello: 980 → 860)
-let NWS = null, OBK = null, LO = [0, 0];
-function nwApply(P) { ({ LX, CX, WW, VW, G0, HOR, BASE, DY, OY, H, S } = P); WORLD = P.th; OBK = P.ob; }
+let NWS = null, OBK = null, OBSD = 0, LO = [0, 0];
+function nwApply(P) { ({ LX, CX, WW, VW, G0, HOR, BASE, DY, OY, H, S } = P); WORLD = P.th; OBK = P.ob; OBSD = P.sd || 0; }
 function nwGround(w) {                                                       // il terreno del prototipo, senza tana e castello
   const W = WD();
   const gg = g.createLinearGradient(0, HOR, 0, H); W.gr.forEach((c, i) => gg.addColorStop([0, .16, .55, 1][i], c)); g.fillStyle = gg; g.fillRect(0, HOR, w, H - HOR);
@@ -11038,10 +11093,10 @@ function* nwBuildG(t, P) {                                                   // 
   } finally { const o = st.outer, keep = [LIGHTS, FLAMES, FLAGS, OBA]; nwPut(o); [LIGHTS, FLAMES, FLAGS, OBA] = keep; }   // luci, fiamme e bandiere restano quelle appena fatte, come prima
 }
 function nwBuild(t, P = NWS.P) { const it = nwBuildG(t, P); let r; while (!(r = it.next()).done); return r.value; }   // tutto in una volta (serve per il primo disegno)
-const nwKey = v => [v.th, v.ob, Math.round(v.l), Math.round(v.r), Math.round(v.t), Math.round(v.b), Math.round(v.dy), Math.round(v.px * 100), Math.round((v.spr || 1) * 20)].join('|');
+const nwKey = v => [v.th, v.ob, v.sd || 0, Math.round(v.l), Math.round(v.r), Math.round(v.t), Math.round(v.b), Math.round(v.dy), Math.round(v.px * 100), Math.round((v.spr || 1) * 20)].join('|');
 function nwMake(v, key) {                                                   // un mondo nuovo, ancora da disegnare
   const LXn = (70 - v.l) / NW_SX, ww = (v.r - v.l) / NW_SX;
-  const P = { th: v.th, ob: v.ob, LX: LXn, CX: LXn + 980, WW: ww, VW: ww, G0: 372, HOR: 318, BASE: 400, DY: Math.max(60, v.dy / NW_SX), OY: Math.min(0, 372 + v.t / NW_SX), H: Math.max(560, 372 + v.b / NW_SX), S: Math.min(2.2, v.px * NW_SX), spr: v.spr || 1, l: v.l };
+  const P = { th: v.th, ob: v.ob, sd: v.sd || 0, LX: LXn, CX: LXn + 980, WW: ww, VW: ww, G0: 372, HOR: 318, BASE: 400, DY: Math.max(60, v.dy / NW_SX), OY: Math.min(0, 372 + v.t / NW_SX), H: Math.max(560, 372 + v.b / NW_SX), S: Math.min(2.2, v.px * NW_SX), spr: v.spr || 1, l: v.l };
   const fg = []; { let sd = 99; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let x = -40; x < ww + 120; x += 60 + r() * 110) fg.push([x, r(), r()]); }
   return { key, P, sets: [null, null, null], fg, ow: { L: [], C: [] } };
 }
@@ -11069,6 +11124,7 @@ function nwPrep(v) {                                                         // 
   const me = NW_PREP = nwMake(v, key), f = nwFirst(v.p), order = [f, ...[0, 1, 2].filter(i => i !== f)];
   const step = () => {
     if (NW_PREP !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = order.find(j => !me.sets[j]); if (i == null) { NW_PREP = null; nwKeep(me); return; } me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11080,6 +11136,7 @@ function nwKeep(st) { NW_KEEP.unshift(st); while (NW_KEEP.length > 2) nwFree(NW_
 function nwMore(me) {                                                        // gli altri momenti del giorno: un pezzo ogni 30 ms, senza bloccare
   const step = () => {
     if (NWS !== me) return;
+    if (typeof inputBusy === 'function' && inputBusy()) { me.tm = setTimeout(step, 100); return; }   // hai appena toccato: prima rispondo a te
     if (!me.run) { const i = [me.first ?? 0, 0, 1, 2].find(j => !me.sets[j]); if (i == null) return; me.run = { i, it: nwBuildG(i, me.P) }; }
     const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
     me.tm = setTimeout(step, 30);
@@ -11143,11 +11200,33 @@ function nwFront(c, p, t) {                                                  // 
   else if (W.frozen) for (let i = 0; i < 60; i++) { const x = ((i * 97.3 + Math.sin(T * .7 + i) * 20) % (VW + 40) + VW + 40) % (VW + 40) - 20, y = ((i * 53 + T * (24 + i % 4 * 8)) % (H + 20)) - 10; c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(x, y, 1 + (i % 3) * .7, 0, 7); c.fill(); }
   else for (let i = 0; i < 26; i++) { const x = ((i * 137.5 + T * (6 + i % 5)) % (VW + 40) + VW + 40) % (VW + 40) - 20, y = 300 + ((i * 71) % 220) + Math.sin(T * .8 + i) * 12, a = .25 + .25 * Math.sin(T * 1.7 + i * 2); c.fillStyle = `rgba(255,236,160,${a})`; c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * .7, 0, 7); c.fill(); }
   c.restore();
-  const nd = wts[2] * .45 + wts[1] * .15, fg0 = mix(W.fg[0], '#0d0a18', nd), fg1 = mix(W.fg[1], '#0d0a18', nd);   // l'erba davanti si scurisce con la sera
+  const nd = wts[2] * .45 + wts[1] * .15;                                      // l'erba davanti si scurisce con la sera
+  if (!nwFgDraw(c, T, nd, W)) nwFgPaint(T, nd, W, c);
+  c.restore(); g = null; RAW = 0;
+}
+function nwFgPaint(T, nd, W, c) {                                              // l'erba e i cespugli in primo piano (che ondeggiano)
+  const fg0 = mix(W.fg[0], '#0d0a18', nd), fg1 = mix(W.fg[1], '#0d0a18', nd);
   for (const [x, a, b] of NWS.fg) { const sw = Math.sin(T * 1.2 + x) * 5;
     if (a < .55) { const n = 5 + Math.floor(b * 4); for (let i = 0; i < n; i++) { const o = (i - n / 2) * 9, hh = 46 + ((i * 53 + x) % 40), p = SP(`M${x + o - 5},${H + 4} Q${x + o - 2},${H - hh * .6} ${x + o + sw + o * .3},${H - hh} Q${x + o + 5},${H - hh * .5} ${x + o + 6},${H + 4}Z`); F(p, i % 2 ? fg0 : fg1); } }
     else { for (const [dx, r] of [[-26, 30], [22, 34], [0, 44]]) { const p = E(x + dx + sw * .3, H + 6 - r * .3, r, r * .9); F(p, dk(fg0, .1)); c.save(); c.clip(p); F(E(x + dx - r * .3, H - r * .9, r * .8, r * .5), 'rgba(120,180,90,.28)'); c.restore(); } } }
-  c.restore(); g = null; RAW = 0;
+}
+const NW_FGN = 24, NW_FG = { key: '', st: [], sil: [] };                     // l'erba davanti pronta in 24 momenti del suo ondeggiare (una striscia ciascuno)
+function nwFgDraw(c, T, nd, W) {                                              // incolla la striscia giusta invece di ridisegnare cento fili d'erba a ogni fotogramma
+  const tm = c.getTransform(), sc = Math.hypot(tm.a, tm.b); if (!(sc > 0)) return false;
+  const key = NWS.key + '|' + Math.round(sc * 200); if (NW_FG.key !== key) { NW_FG.key = key; NW_FG.st = []; NW_FG.sil = []; }
+  const PER = Math.PI * 2 / 1.2, i = Math.round((((T % PER) + PER) % PER) / PER * NW_FGN) % NW_FGN, x0 = -130, y0 = H - 96, w = WW + 340, h = 112;
+  let st = NW_FG.st[i];
+  if (!st) {
+    st = document.createElement('canvas'); st.width = Math.max(1, Math.ceil(w * sc)); st.height = Math.max(1, Math.ceil(h * sc));
+    const x = st.getContext('2d'), old = g; x.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc); g = x;
+    try { nwFgPaint(i / NW_FGN * PER, 0, W, x); } finally { g = old; }
+    NW_FG.st[i] = st;
+  }
+  c.drawImage(st, x0, y0, w, h);
+  if (nd > .004) { let sl = NW_FG.sil[i];
+    if (!sl) { sl = document.createElement('canvas'); sl.width = st.width; sl.height = st.height; const x = sl.getContext('2d'); x.drawImage(st, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#0d0a18'; x.fillRect(0, 0, sl.width, sl.height); NW_FG.sil[i] = sl; }
+    const a0 = c.globalAlpha; c.globalAlpha = a0 * nd; c.drawImage(sl, x0, y0, w, h); c.globalAlpha = a0; }
+  return true;
 }
 
 function nwLightList() {                                                      // le luci dello sfondo (torce, finestre, lava…) in coordinate del gioco: per il buio e gli aloni
@@ -11212,7 +11291,13 @@ function ngDragon(c, o) {                                                    // 
 let SPR_PROBE = null, SPR_FIX = 0, SPR_OFF = 0, SPR_RES = 1;   // SPR_RES: quanto la tela è più piccola del massimo (risoluzione automatica)
 const SPR_DAY = { shadow: '#2a2140', amtC: .36, amtB: .55 };   // la luce fissa con cui si disegnano le immagini pronte
 const TAU = Math.PI * 2, SPR = new Map(), KB = {}; let SPR_PX = 0, SPR_NEW = 0;
-const SPR_MAX = 1.8e7, SPR_BUDGET = 8;                                       // memoria massima (pixel) e pose nuove per fotogramma
+const SPR_MAX = 1.8e7, SPR_BUDGET = 8, SPR_MSMAX = 2.5; let SPR_MS = 0;
+const SPR_ALT = new Map(), SPR_UL = new Map();                               // per ogni posa: le grandezze già pronte; per ogni personaggio: l'ultima immagine usata
+function sprAlt(base, qi, ul) {                                              // un'immagine già pronta da usare al posto di quella che manca (per uno o due fotogrammi)
+  const m = SPR_ALT.get(base); let best = null, bd = 1e9;
+  if (m) for (const [q, key] of m) { const e = SPR.get(key); if (!e) { m.delete(q); continue; } const d = Math.abs(q - qi) + (q < qi ? .5 : 0); if (d < bd) { bd = d; best = e; } }
+  if (best) return best; const k2 = SPR_UL.get(ul); return (k2 && SPR.get(k2)) || null;
+}                                       // memoria massima (pixel) e pose nuove per fotogramma
 function sprPose(k, o) {                                                    // la posa "arrotondata": pochi fotogrammi per camminata, respiro e attacco
   const a = o.arm || 0, u0 = a < 0 ? Math.min(1, -a / 1.5) : a > 0 ? -Math.min(1, a / 1.3) : 0, mood = o.hit ? 4 : a < -.3 ? 2 : a > .3 ? 3 : o.walking ? 1 : 0;
   let t, ph = 0, u = 0, blink = 1, fk;
@@ -11243,16 +11328,18 @@ function sprDraw(k, c, o, fn) {
   if (SPR_OFF) return false;                                                   // icone: disegnate una volta sola, l'immagine pronta non serve
   const m = NG_MODE(), tm = c.getTransform(), sc = Math.hypot(tm.a, tm.b) / SPR_RES; if (!(sc > 0)) return false;   // le immagini pronte restano quelle a piena risoluzione
   const qi = Math.ceil(Math.log2(sc) * 3 - .15), qs = Math.pow(2, qi / 3), Lt = NG_LIGHT();   // 3 grandezze per raddoppio, sempre un po' più nitida del necessario: meno immagini da tenere
-  const [p, pk] = sprPose(k, o), key = k + '|' + pk + '|' + qi;              // la luce del momento NON entra nel nome: l'immagine resta buona dal giorno alla notte
+  const [p, pk] = sprPose(k, o), base = k + '|' + pk, key = base + '|' + qi, ul = k + '|' + (o.look || '') + '|' + (SUB[k] ? (o.id || 0) % 6 : '');   // la luce del momento NON entra nel nome: l'immagine resta buona dal giorno alla notte
   let e = SPR.get(key);
   if (e) { SPR.delete(key); SPR.set(key, e); }
+  else if (m !== 'normal' || SPR_MS >= SPR_MSMAX || SPR_NEW >= SPR_BUDGET) { e = sprAlt(base, qi, ul); if (!e) return false; }   // tempo finito: si usa quella più vicina, la nuova arriva nei prossimi fotogrammi
   else {
-    if (m !== 'normal' || SPR_NEW >= SPR_BUDGET) return false;                // niente immagine pronta: si disegna come prima
-    SPR_NEW++; const b = sprBox(k, o, fn), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil((b[2] - b[0]) * qs)); cv.height = Math.max(1, Math.ceil((b[3] - b[1]) * qs));
+    const t0 = performance.now(); SPR_NEW++; const b = sprBox(k, o, fn), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil((b[2] - b[0]) * qs)); cv.height = Math.max(1, Math.ceil((b[3] - b[1]) * qs));
     const g2 = cv.getContext('2d'), old = g; g2.setTransform(qs, 0, 0, qs, -b[0] * qs, -b[1] * qs); g = g2; SPR_FIX = 1; try { fn(p); } finally { g = old; SPR_FIX = 0; }   // sempre coi colori del giorno: di sera e di notte scurisce il velo delle luci
-    e = { cv, b, sil: {} }; SPR.set(key, e); SPR_PX += cv.width * cv.height;
+    e = { cv, b, sil: {}, key }; SPR.set(key, e); SPR_PX += cv.width * cv.height; SPR_MS += performance.now() - t0;
+    let am = SPR_ALT.get(base); if (!am) SPR_ALT.set(base, am = new Map()); am.set(qi, key);
     for (const [k2, e2] of SPR) { if (SPR_PX <= SPR_MAX) break; SPR.delete(k2); SPR_PX -= e2.cv.width * e2.cv.height; for (const s of Object.values(e2.sil)) SPR_PX -= s.width * s.height; }
   }
+  if (e.key) SPR_UL.set(ul, e.key);
   const b = e.b; c.save(); c.rotate((o.lean || 0) * .5); const sq = o.sq || 0; c.scale(1 + sq, 1 - sq);
   if (m === 'normal') c.drawImage(e.cv, b[0], b[1], b[2] - b[0], b[3] - b[1]);
   else { const [fc, fa] = NG_FC(), a0 = c.globalAlpha; c.globalAlpha = a0 * (m === 'shadow' ? .3 : fa); c.drawImage(sprSil(e, m === 'shadow' ? '20,12,36' : fc), b[0], b[1], b[2] - b[0], b[3] - b[1]); c.globalAlpha = a0; }
@@ -11288,7 +11375,7 @@ function draw(k, c, o) {                                                    // o
   const m = NG_MODE(); if (m === 'normal') g = c; else { PCOL = m === 'shadow' ? 'rgba(20,12,36,.22)' : NG_FLASH(); g = proxyOf(c); }
   c.save(); c.rotate((o.lean || 0) * .5); const sq = o.sq || 0; c.scale(1 + sq, 1 - sq); fn(p); c.restore(); g = null; return true;
 }
-return { draw, has: k => !!(SUB[k] || DRAW[k]), nw: { ensure: nwEnsure, prep: nwPrep, ready: () => !!NWS && NWS.sets.some(Boolean), back: nwBack, owned: nwOwned, front: nwFront, pt: nwPt, lights: nwLightList, sun: nwSunPos }, sprOff: v => { SPR_OFF = v; }, setRes: v => { SPR_RES = v > 0 ? v : 1; }, dragon: ngDragon, skin: id => !!SKINS[id], frame: () => { SPR_NEW = 0; }, sprInfo: () => ({ n: SPR.size, px: SPR_PX }) };
+return { draw, has: k => !!(SUB[k] || DRAW[k]), nw: { ensure: nwEnsure, prep: nwPrep, ready: () => !!NWS && NWS.sets.some(Boolean), back: nwBack, owned: nwOwned, front: nwFront, pt: nwPt, lights: nwLightList, sun: nwSunPos }, sprOff: v => { SPR_OFF = v; }, setRes: v => { SPR_RES = v > 0 ? v : 1; }, dragon: ngDragon, skin: id => !!SKINS[id], frame: () => { SPR_NEW = 0; SPR_MS = 0; }, sprFree: () => { SPR_NEW = 0; SPR_MS = 0; }, sprInfo: () => ({ n: SPR.size, px: SPR_PX }) };
 })();
 const NG_H = {"goblin": 72, "orco": 158, "strega": 141, "cavaliere": 126, "arciere": 102, "fionda": 84, "topi": 48, "lupo": 113, "scheletri": 92, "trollponte": 112, "ragno": 50, "zombie": 101, "fuocofatuo": 79, "diavoletto": 82, "rospo": 36, "cornacchia": 77, "gargoyle": 86, "sciame": 90, "lupetti": 55, "scimmie": 115, "gattovolpe": 99, "gnomo": 86, "spaventapasseri": 122, "retopi": 112, "pandizenzero": 57, "mummia": 102, "pupazzo": 79, "matrigna": 138, "reginacuori": 122, "stregone": 147, "gothel": 122, "sirena": 94, "lumacone": 52, "fantasma": 97, "coccodrillo": 37, "ladroni": 105, "barbablu": 123, "omino": 80, "babajaga": 187, "stregamare": 106, "morgana": 109, "grifone": 107, "spirito": 177, "bestia": 86, "ciclope": 184, "senzatesta": 135, "dracula": 119, "medusa": 114, "pescecane": 73, "alberich": 71, "trollspecchio": 101, "mordred": 127, "lupomannaro": 115, "frankenstein": 133, "hyde": 126, "stregatto": 69, "stregaovest": 92, "sherekhan": 66, "krampus": 136, "jabberwocky": 127, "kraken": 141, "idra": 88, "bandersnatch": 83, "zucca": 116, "marzapane": 107, "gigantegh": 185, "uncino": 136, "mangiafuoco": 162, "tremotino": 82, "reginacattiva": 123, "reginanevi": 128, "basilisco": 120, "cavaliereverde": 162, "diavolo": 146, "dragonero": 120, "gigante": 185, "ecate": 120, "circe": 112, "minotauro": 196, "fenice": 119, "soldatino": 113, "principe": 109, "cacciatore": 128, "spiritista": 116, "porcellino": 88, "fata": 102, "re": 168, "bimbo": 55, "hanselgretel": 54, "nano": 69, "raperonzolo": 106, "pifferaio": 132, "musicanti": 127, "carrozza": 109, "ranocchio": 60, "peterpan": 123, "cappuccetto": 78, "robinhood": 122, "gattostivali": 78, "biancaneve": 104, "pinocchio": 100, "merlino": 146, "alice": 98, "wendy": 102, "giglio": 113, "cappellaio": 130, "brucaliffo": 115, "lepre": 99, "alibaba": 112, "sinbad": 135, "guardia": 139, "renna": 110, "fiammiferaia": 75, "pupazzoneve": 70, "cavcristallo": 124, "gemello": 102, "gemelli": 102, "pisello": 113, "tappeto": 94, "aladino": 113, "kai": 101, "gerda": 104, "pollicino": 57, "dragotempesta": 122, "jack": 113, "jackre": 121, "arpa": 98, "arpaincantata": 106, "gallina": 74, "cavnuvole": 136, "yeti": 154, "cobrabianco": 125, "mowgli": 106, "mowglire": 121, "baloo": 123, "bagheera": 64, "bagheerare": 64, "hathi": 102, "hathire": 102, "momotaro": 114, "momotarore": 139, "cane": 67, "canere": 69, "scimmiamomo": 71, "scimmiare": 71, "fagiano": 97, "reoni": 171, "reonifuria": 180, "topo": 38, "scheletro": 92, "pipsciame": 67, "pipistrello": 67, "lupetto": 46, "scimmia": 115, "capoladroni": 105, "ladrone": 71, "matrigna_m": 138, "sorella": 81, "reginacuori_q": 122, "carta": 95, "burattino": 40, "corvo": 77};
 const NG_OLD = Object.assign({}, DRAW), NG_SKIN = new Set(Object.keys(LOOKS).filter(id => !LOOKS[id].tint && !LOOKS[id].filter));   // le skin con gli accessori restano col disegno di prima
@@ -11308,6 +11395,7 @@ const idleDo = fn => window.requestIdleCallback ? requestIdleCallback(fn, {timeo
 function iconWarm() {                                                       // dopo l'apertura, piano piano: le icone della squadra pronte prima di servire
   const todo = DW.ROSTER.map(k => [k]).concat(Object.entries(LOOKS).map(([id, L]) => [L.k === 'drago' ? 'goblin' : L.k, L.k === 'drago' ? null : id]), GOODS.concat(Object.keys(DW.ELITE)).map(k => [vis(k)])), scratch = document.createElement('canvas'); scratch.width = 112; scratch.height = 104;   // cattivi, buoni e boss, aspetti speciali
   const step = dl => { if (running && !paused) return setTimeout(() => idleDo(step), 1500);   // in battaglia si aspetta: tutto il telefono per la battaglia
+    if (inputBusy()) return setTimeout(() => idleDo(step), 200);
     const t0 = performance.now(), bud = dl && dl.timeRemaining ? Math.max(2, Math.min(6, dl.timeRemaining() - 1)) : 3; do { const [k, lk] = todo.shift(); if (DW.U[k] || k === 'drago') drawIcon(scratch, k, lk); } while (todo.length && performance.now() - t0 < bud); if (todo.length) idleDo(step); else idleDo(sqBuildIdle); };   // pochi millesimi alla volta: pezzi piccoli; alla fine si prepara anche la griglia della squadra
   setTimeout(() => idleDo(step), 3000);
 }
@@ -11381,19 +11469,20 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ') { e.preventDefault(); act('fire', () => netAct('f')); }
   if (e.key === 'u' || e.key === 'U') act('wallet', () => netAct('w'));
 });
+const HUD = (el, k, v, f) => { if (el['_h' + k] !== v) { el['_h' + k] = v; f(el, v); } };   // scrive solo se il valore è cambiato
 function updateHud() {
   const me = ME(), w = me.wallet, max = DW.walletCap(s, MYPI());
-  $('catFill').style.width = (100 * w.cur / max) + '%';
-  $('catNum').textContent = `${Math.floor(w.cur)} / ${max}`;
+  HUD($('catFill'), 'w', Math.round(1000 * Math.min(1, w.cur / max)) / 1000, (el, v) => { el.style.transform = 'scaleX(' + v + ')'; });
+  HUD($('catNum'), 't', `${Math.floor(w.cur)} / ${max}`, (el, v) => { el.textContent = v; });
   const c = DW.walletCost(s, MYPI());
   $('walletBtn').disabled = !isFinite(c) || w.cur < c; $('walletBtn').classList.toggle('ready', !$('walletBtn').disabled);
-  $('walletInfo').textContent = isFinite(c) ? `Liv ${w.lv} → ${w.lv + 1} · ${c}` : `Liv ${w.lv} · al massimo`;
+  HUD($('walletInfo'), 't', isFinite(c) ? `Liv ${w.lv} → ${w.lv + 1} · ${c}` : `Liv ${w.lv} · al massimo`, (el, v) => { el.textContent = v; });
   renderHand();
   for (const b of unitBtns) { const d = DW.U[b.dataset.k]; if (!d) continue; const poor = w.cur < DW.costIn(s, b.dataset.k, MYPI()); b.classList.toggle('poor', poor); b.classList.toggle('ok', !poor); }
   const fb = $('fireBtn'), p = Math.floor(me.fire.v * 100), noF = s.rule.noFire || me.fire.charge === Infinity;
-  fb.style.setProperty('--p', p + '%'); fb.classList.toggle('ready', p >= 100);
-  $('fireTxt').innerHTML = noF ? tr(NET.g || s.mp || s.guest ? 'Niente fiammata' : 'In sciopero').replace(' ', '<br>') : p >= 100 ? 'Fiammata!' : `Fiammata<br>${p}%`;
-  $('goldTxt').textContent = save.gold.toLocaleString(LOC());
+  HUD(fb, 'p', p, (el, v) => { el.style.setProperty('--p', v + '%'); el.classList.toggle('ready', v >= 100); });
+  HUD($('fireTxt'), 'h', noF ? tr(NET.g || s.mp || s.guest ? 'Niente fiammata' : 'In sciopero').replace(' ', '<br>') : p >= 100 ? 'Fiammata!' : `Fiammata<br>${p}%`, (el, v) => { el.innerHTML = v; });
+  HUD($('goldTxt'), 'g', save.gold + LANG, el => { el.textContent = save.gold.toLocaleString(LOC()); });
 }
 
 /* ================= menu, partita, pausa ================= */
@@ -12160,16 +12249,28 @@ const deckOpen = i => worldOpen(DECK_AT[i]);
 function setTx(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; }   // scrive solo se il testo cambia (niente lavoro inutile)
 function sqPaint(kk, c) {                                                   // una carta della griglia: nome, lucchetto, costo e livello di adesso
   const sec = !!secretLocked(kk), lock = !isUnlocked(kk);
-  setTx(c.querySelector('.nm'), dispName(kk)); drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
+  setTx(c.querySelector('.nm'), dispName(kk)); if (c._seen || !c._kk) drawCard(c.querySelector('canvas'), kk); c.dataset.r = sec ? 's' : RAR[kk] || 0; c.classList.toggle('secret', sec);
   c.classList.toggle('lock', lock);
   const lk = c.querySelector('.lk'); lk.hidden = !lock; setTx(lk, lock ? lockText(kk) : '');
   setTx(c.querySelector('.cs'), lock ? DW.U[kk].cost : `${DW.U[kk].cost} · Liv ${unitLv(kk)}`);
 }
 function sqBuildMore() {                                                    // squadra aperta prima che la griglia fosse pronta: 10 carte alla volta, senza bloccare
   if ($('squad').hidden) return sqBuildIdle();
-  const before = new Set(Object.keys(sqCards)), done = sqBuild(10, forgeFiltered(sqF).concat(DW.ROSTER));
-  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) sqPaint(kk, c);
-  sqFilter(); renderSquad(); if (!done) setTimeout(sqBuildMore, 30);
+  if (inputBusy()) return setTimeout(sqBuildMore, 100);                      // hai appena toccato: prima rispondo a te
+  const before = new Set(Object.keys(sqCards)), done = sqBuild(6, forgeFiltered(sqF).concat(DW.ROSTER), 6);
+  for (const [kk, c] of Object.entries(sqCards)) if (!before.has(kk)) { sqPaint(kk, c); const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
+  sqFilter(); if (done) renderSquad(); else setTimeout(sqBuildMore, 60);   // i posti della squadra si rifanno una volta sola, alla fine
+}
+const SQ_TODO = new Set(); let SQ_IO = null, SQ_RAF = 0;
+function sqLazy(c, kk) {                                                    // la figura della carta arriva quando la carta entra nello schermo
+  if (!window.IntersectionObserver) return drawCard(c.querySelector('canvas'), kk);
+  c._kk = kk; if (!SQ_IO) SQ_IO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { SQ_IO.unobserve(e.target); SQ_TODO.add(e.target); } sqLazyRun(); }, { rootMargin: '160px 0px' });
+  SQ_IO.observe(c);
+}
+function sqLazyRun() {                                                      // poche figure per fotogramma, mai più di ~6 ms
+  if (SQ_RAF || !SQ_TODO.size) return; SQ_RAF = requestAnimationFrame(() => { SQ_RAF = 0; const t0 = performance.now();
+    for (const c of SQ_TODO) { if (performance.now() - t0 > 6) break; SQ_TODO.delete(c); c._seen = 1; drawCard(c.querySelector('canvas'), c._kk); }
+    sqLazyRun(); });
 }
 function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la griglia dei cattivi: si costruisce una volta sola, anche a pezzi (al massimo n carte e pochi millesimi alla volta)
   const grid = $('sqGrid'), t0 = performance.now();
@@ -12177,7 +12278,7 @@ function sqBuild(n, list = DW.ROSTER, ms = 8) {                            // la
     if (sqCards[kk]) continue; if (n-- <= 0 || performance.now() - t0 > ms) return false;
     const c = document.createElement('button'); c.className = 'card2'; c.dataset.r = RAR[kk] || 0;
     c.innerHTML = `<span class="badge" hidden></span><canvas width="112" height="104"></canvas><span class="nm">${dispName(kk)}</span><span class="cs">${DW.U[kk].cost}</span><span class="lk" hidden></span>`;
-    drawCard(c.querySelector('canvas'), kk);
+    sqLazy(c, kk);
     c.onclick = () => pickSquad(kk); longPress(c, () => openUnit(kk, 'squad'));
     grid.appendChild(c); sqCards[kk] = c;
   }
@@ -12212,12 +12313,13 @@ function pickSquad(kk) {
 }
 function renderSquad() {
   for (const [kk, c] of Object.entries(sqCards)) { const at = sqSel.indexOf(kk), bd = c.querySelector('.badge'); c.classList.toggle('sel', at >= 0); bd.hidden = at < 0; if (at >= 0) setTx(bd, at + 1); }
-  const slots = $('sqSlots'); slots.innerHTML = '';
+  const slots = $('sqSlots'); while (slots.children.length > sqMax) slots.lastChild.remove();
   for (let i = 0; i < sqMax; i++) {
-    const kk = sqSel[i], sl = document.createElement('button'); sl.className = 'slot' + (kk ? ' full' : '');
+    const kk = sqSel[i], id = (kk || '') + '|' + LANG + '|' + (kk && save.look ? save.look[kk] || '' : ''), old = slots.children[i]; if (old && old._k === id) continue;   // posto uguale a prima: non si rifà
+    const sl = document.createElement('button'); sl._k = id; sl.className = 'slot' + (kk ? ' full' : '');
     if (kk) { sl.innerHTML = `<canvas width="112" height="104"></canvas><span>${SHORT[kk]}</span>`; drawIcon(sl.querySelector('canvas'), kk); sl.onclick = () => pickSquad(kk); sl.setAttribute('aria-label', `Togli ${SHORT[kk]}`); }
     else sl.setAttribute('aria-label', 'Posto libero');
-    slots.appendChild(sl);
+    old ? slots.replaceChild(sl, old) : slots.appendChild(sl);
   }
   $('sqGo').disabled = !sqSel.length;
   const avg = sqSel.length ? Math.round(sqSel.reduce((a, k) => a + DW.U[k].cost, 0) / sqSel.length) : 0;   // costo medio del mazzo: dice se è veloce o lento
@@ -12317,7 +12419,7 @@ $('fgSort').onchange = () => { fgF.sort = $('fgSort').value; try { localStorage.
 try { const v = localStorage.getItem('dw_fgsort'); if (v && [...$('fgSort').options].some(o => o.value === v)) { fgF.sort = v; $('fgSort').value = v; } } catch (e) {}   // l'ordine scelto nella Fucina resta
 function sqFilter() {                                                      // nel mazzo: le carte che non c'entrano si nascondono, le altre si mettono in ordine
   const ks = forgeFiltered(sqF), pos = new Map(ks.map((k, i) => [k, i]));
-  for (const [kk, c] of Object.entries(sqCards)) { c.hidden = !pos.has(kk); c.style.order = pos.has(kk) ? pos.get(kk) : 999; }
+  for (const [kk, c] of Object.entries(sqCards)) { const h = !pos.has(kk), o = String(h ? 999 : pos.get(kk)); if (c.hidden !== h) c.hidden = h; if (c.style.order !== o) c.style.order = o; }   // si scrive solo se cambia
   let n = $('sqNone'); if (!ks.length) { if (!n) { n = document.createElement('p'); n.className = 'fgNone'; n.id = 'sqNone'; n.textContent = 'Nessun cattivo con questi filtri.'; $('sqGrid').appendChild(n); } } else if (n) n.remove();
 }
 $('sqQ').oninput = () => { sqF.q = $('sqQ').value; sqFilter(); };
@@ -12759,9 +12861,12 @@ function battleLight() {                                                    // g
   return p;
 }
 let last = performance.now(), acc = 0;
+let FSKIP = 0, SQ_EL = null;
+const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta
 function frame(now) {
-  requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
-  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; lqTick(rdt); resTick(rdt);
+  FRAME_T0 = performance.now(); requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
+  const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi
+  const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();
   let dt = rdt;
   if (hitstop > 0) { hitstop -= rdt; dt = rdt * .08; }                     // il mondo si ferma un istante sul colpo
   hitCd -= rdt;
@@ -12804,7 +12909,7 @@ function render(dt) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   ctx.translate(-cam.x * k, groundY); ctx.scale(k, k);
-  drawWorldBack(); drawTana(); drawCastle(); if (inStory && SLIDES[story.i].book) drawBook(); if (running || ended) { drawTide(); drawPearls(); } drawUnits(dt); drawHooks(dt); drawShots(); drawParticles(); drawThemeFx();
+  drawWorldBack(); drawTana(); drawCastle(); if (inStory && SLIDES[story.i].book) drawBook(); if (running || ended) { drawTide(); drawPearls(); } drawUnits(dt); pwTick(); drawHooks(dt); drawShots(); drawParticles(); drawThemeFx();
   ctx.restore();
   lights();
   if (GALLERY) galLabels();

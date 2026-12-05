@@ -157,3 +157,61 @@ patch('game.html', [
   "  setTx(c.querySelector('.nm'), dispName(kk)); if (c._seen || !c._kk) drawCard(c.querySelector('canvas'), kk); c.dataset.r", 'if (c._seen || !c._kk) drawCard'),
 ])
 print('carte ok')
+
+# 9) disegni pronti prima: durante il 3-2-1 (e poi nei ritagli di tempo) si preparano le pose dei cattivi della squadra, come appariranno sul campo:
+#    al primo tocco di ogni carta il personaggio è già pronto (prima: scatto mentre si disegnava la prima volta)
+patch('game.html', [
+ ("frame: () => { SPR_NEW = 0; SPR_MS = 0; }", "frame: () => { SPR_NEW = 0; SPR_MS = 0; }, sprFree: () => { SPR_NEW = 0; SPR_MS = 0; }", 'sprFree: () =>'),
+ ("drawUnits(dt); drawHooks(dt);", "drawUnits(dt); pwTick(); drawHooks(dt);", 'drawUnits(dt); pwTick();'),
+ ("function drawUnits(dt) {",
+  "let PW = [], PW_S = null, PW_X = null, PW_TS = null, PW_I = 0, FRAME_T0 = 0;\n"
+  "function pwPlan() {                                                         // una battaglia finta, solo in memoria: dove passeranno i cattivi della squadra e i buoni di questo castello\n"
+  "  const ks = [...new Set((s.hand || []).concat(s.queue || []))].filter(k => DW.U[k]);\n"
+  "  try { PW_TS = structuredClone(s); } catch (e) { PW_TS = null; return; }\n"
+  "  const ts = PW_TS; ts.units = []; ts.ev = []; ts.wallet.cur = 1e9; ts.hand = ks.slice(); ts.queue = []; PW_I = 0;\n"
+  "  for (const k of ks) { try { DW.spawn(ts, k); } catch (e) {} }\n"
+  "}\n"
+  "function pwSim() {                                                          // mezzo secondo di battaglia finta: si annotano posti e pose\n"
+  "  const ts = PW_TS; if (!ts) return; try { for (let j = 0; j < 30 && !ts.over; j++) DW.step(ts, 1 / 60); ts.ev = []; } catch (e) { PW_TS = null; return; }\n"
+  "  for (const u of ts.units) { if (u.dead || !DRAW[vis(u.k)]) continue; const c = Object.assign({}, u);\n"
+  "    if (u.st === 'walk') for (let f = 0; f < 10; f++) PW.push([c, 'w', f]); else for (let i = -4; i <= 4; i++) if (i) PW.push([c, 'a', i / 4]); }\n"
+  "  if (++PW_I >= 16 || ts.over || PW.length > 900) PW_TS = null;\n"
+  "}\n"
+  "function pwTick() {                                                         // un po' alla volta: nel 3-2-1 fino a 9 ms per fotogramma, poi solo se il fotogramma è leggero\n"
+  "  if (inMenu || !running || GALLERY || (typeof GUEST === 'function' && GUEST())) return;\n"
+  "  if (PW_S !== s) { PW_S = s; PW = []; PW_TS = null; if (countT > 0) pwPlan(); }\n"
+  "  if (!PW.length && !PW_TS) return;\n"
+  "  const now = performance.now(), bud = countT > 0 ? 9 : (now - FRAME_T0 < 7 ? 2.5 : 0); if (!bud) return;\n"
+  "  if (!PW_X) { const c = document.createElement('canvas'); c.width = c.height = 1; PW_X = c.getContext('2d'); }   // si disegna su un foglio da un pixel: conta solo l'immagine pronta che resta in memoria\n"
+  "  const real = ctx, T = ctx.getTransform(), oldM = MODE; ctx = PW_X; ctx.setTransform(T);\n"
+  "  try { while ((PW.length || PW_TS) && performance.now() - now < bud) { if (!PW.length) { pwSim(); continue; } const [u, kind, v] = PW.shift();\n"
+  "      const sc = SC[vis(u.k)] * eScale(u.k) * CS * pz(u.x, u.y), dy = dyAt(u.x, u.y), o = unitParams(u);\n"
+  "      if (kind === 'w') { o.walking = true; o.arm = 0; o.ph = v / 10 * Math.PI * 2 + .01; } else { o.walking = false; o.arm = v > 0 ? -1.5 * v : 1.3 * -v; }\n"
+  "      if (NG.sprFree) NG.sprFree(); MODE = 'normal'; ctx.save(); ctx.translate(u.x, dy); ctx.scale(sc * (u.side ? -1 : 1), sc); CHAR = true; RIM = u.side ? -1 : 1; DRAW[vis(u.k)](o); ctx.restore(); } }\n"
+  "  catch (e) { PW = []; PW_TS = null; } finally { ctx = real; MODE = oldM; if (NG.sprFree) NG.sprFree(); }\n"
+  "}\n"
+  "function drawUnits(dt) {", 'function pwTick()'),
+ ("function frame(now) {\n  requestAnimationFrame(frame);", "function frame(now) {\n  FRAME_T0 = performance.now(); requestAnimationFrame(frame);", 'FRAME_T0 = performance.now(); requestAnimationFrame'),
+])
+# 10) luci più leggere con la folla: con più di 30 personaggi i due fogli delle luci si rifanno un fotogramma sì e uno no (si incollano sempre);
+#     fiammelle, sole basso e lucciole nitide restano a ogni fotogramma
+patch('game.html', [
+ ("  const m = LXMC; lxBuf(LXM, m, lw, lh); const hy = Math.max(0, Math.min(lh, groundY * sc));\n  if (d > .02) {",
+  "  const m = LXMC, hy = Math.max(0, Math.min(lh, groundY * sc)), skip = LX_HALF(lw, lh);\n  if (!skip) { lxBuf(LXM, m, lw, lh);\n  if (d > .02) {", 'skip = LX_HALF(lw, lh)'),
+ ("  m.globalAlpha = lerp(.22, .58, d) + .1 * S; m.drawImage(lxVig(), 0, 0, lw, lh); m.globalAlpha = 1;\n",
+  "  m.globalAlpha = lerp(.22, .58, d) + .1 * S; m.drawImage(lxVig(), 0, 0, lw, lh); m.globalAlpha = 1;\n  }\n", 'm.globalAlpha = 1;\n  }\n'),
+ ("  const a = LXAC; lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';",
+  "  const a = LXAC, nl = .12 + .88 * d; let sunS = null; if (!skip) { lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';", 'let sunS = null; if (!skip)'),
+ ("  world(a); const nl = .12 + .88 * d;\n", "  world(a);\n", 'nl = .12 + .88 * d; let sunS'),
+ ("  let sunS = null;\n  if (sp && !sp.noSun && d < .9) {", "  if (sp && !sp.noSun && d < .9) {", 'LX_SUNS = sunS; }'),
+ ("  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.drawImage(LXA, 0, 0, lw, lh, 0, 0, W, H);",
+  "  LX_SUNS = sunS; } else sunS = LX_SUNS;\n  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.drawImage(LXA, 0, 0, lw, lh, 0, 0, W, H);", 'LX_SUNS = sunS; }'),
+ ("function nwLights() {",
+  "let LX_ODD = 0, LX_SUNS = null;\n"
+  "function LX_HALF(lw, lh) {                                                   // tanti personaggi: i fogli luce si rifanno un fotogramma sì e uno no\n"
+  "  if (inMenu || !LXM || LXM.width !== lw || LXM.height !== lh) return false; let n = 0; for (const u of s.units) if (!u.dead && ++n > 30) break;\n"
+  "  return n > 30 && !!(LX_ODD ^= 1);\n"
+  "}\n"
+  "function nwLights() {", 'function LX_HALF('),
+])
+print('pronti e luci ok')

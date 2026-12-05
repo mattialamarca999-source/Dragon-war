@@ -4202,6 +4202,32 @@ function unitParams(u) {
   const bt = (time + u.id * 1.37) % 4.2, blink = bt < .14 ? Math.abs(Math.cos(bt / .14 * Math.PI)) : 1;
   return {ph:time * d.spd / 7.5 + u.id, walking, t:time + u.id, blink, arm:pz.arm, lean:pz.lean + (u.kb > 0 ? -.28 : 0), sq:pz.sq, id:u.id, van:u.disg && DW.U[u.k].vanish || (GALLERY && u.k === 'stregatto' && time % 6 > 3) ? 1 : 0, hpf:GALLERY && u.k === 'idra' ? .5 + .5 * Math.cos(time * .6) : u.max ? u.hp / u.max : 1, hyde:u.hyde || (GALLERY && u.k === 'hyde' && time % 6 > 3) ? 1 : 0, look:unitLook(u), hit:(u.flash || 0) > .3};   // nel laboratorio l'Idra mette le teste e Jekyll si trasforma
 }
+let PW = [], PW_S = null, PW_X = null, PW_TS = null, PW_I = 0, FRAME_T0 = 0;
+function pwPlan() {                                                         // una battaglia finta, solo in memoria: dove passeranno i cattivi della squadra e i buoni di questo castello
+  const ks = [...new Set((s.hand || []).concat(s.queue || []))].filter(k => DW.U[k]);
+  try { PW_TS = structuredClone(s); } catch (e) { PW_TS = null; return; }
+  const ts = PW_TS; ts.units = []; ts.ev = []; ts.wallet.cur = 1e9; ts.hand = ks.slice(); ts.queue = []; PW_I = 0;
+  for (const k of ks) { try { DW.spawn(ts, k); } catch (e) {} }
+}
+function pwSim() {                                                          // mezzo secondo di battaglia finta: si annotano posti e pose
+  const ts = PW_TS; if (!ts) return; try { for (let j = 0; j < 30 && !ts.over; j++) DW.step(ts, 1 / 60); ts.ev = []; } catch (e) { PW_TS = null; return; }
+  for (const u of ts.units) { if (u.dead || !DRAW[vis(u.k)]) continue; const c = Object.assign({}, u);
+    if (u.st === 'walk') for (let f = 0; f < 10; f++) PW.push([c, 'w', f]); else for (let i = -4; i <= 4; i++) if (i) PW.push([c, 'a', i / 4]); }
+  if (++PW_I >= 16 || ts.over || PW.length > 900) PW_TS = null;
+}
+function pwTick() {                                                         // un po' alla volta: nel 3-2-1 fino a 9 ms per fotogramma, poi solo se il fotogramma è leggero
+  if (inMenu || !running || GALLERY || (typeof GUEST === 'function' && GUEST())) return;
+  if (PW_S !== s) { PW_S = s; PW = []; PW_TS = null; if (countT > 0) pwPlan(); }
+  if (!PW.length && !PW_TS) return;
+  const now = performance.now(), bud = countT > 0 ? 9 : (now - FRAME_T0 < 7 ? 2.5 : 0); if (!bud) return;
+  if (!PW_X) { const c = document.createElement('canvas'); c.width = c.height = 1; PW_X = c.getContext('2d'); }   // si disegna su un foglio da un pixel: conta solo l'immagine pronta che resta in memoria
+  const real = ctx, T = ctx.getTransform(), oldM = MODE; ctx = PW_X; ctx.setTransform(T);
+  try { while ((PW.length || PW_TS) && performance.now() - now < bud) { if (!PW.length) { pwSim(); continue; } const [u, kind, v] = PW.shift();
+      const sc = SC[vis(u.k)] * eScale(u.k) * CS * pz(u.x, u.y), dy = dyAt(u.x, u.y), o = unitParams(u);
+      if (kind === 'w') { o.walking = true; o.arm = 0; o.ph = v / 10 * Math.PI * 2 + .01; } else { o.walking = false; o.arm = v > 0 ? -1.5 * v : 1.3 * -v; }
+      if (NG.sprFree) NG.sprFree(); MODE = 'normal'; ctx.save(); ctx.translate(u.x, dy); ctx.scale(sc * (u.side ? -1 : 1), sc); CHAR = true; RIM = u.side ? -1 : 1; DRAW[vis(u.k)](o); ctx.restore(); } }
+  catch (e) { PW = []; PW_TS = null; } finally { ctx = real; MODE = oldM; if (NG.sprFree) NG.sprFree(); }
+}
 function drawUnits(dt) {
   const list = s.units.slice().sort((a, b) => dyAt(a.x, a.y) - dyAt(b.x, b.y));
   const withShadow = list.length <= 18;
@@ -4435,6 +4461,11 @@ function lxFlash(f, t) {                                                     // 
 }
 let LXM = null, LXMC = null, LXA = null, LXAC = null;
 function lxBuf(c, x, lw, lh) { if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; } x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, lw, lh); }
+let LX_ODD = 0, LX_SUNS = null;
+function LX_HALF(lw, lh) {                                                   // tanti personaggi: i fogli luce si rifanno un fotogramma sì e uno no
+  if (inMenu || !LXM || LXM.width !== lw || LXM.height !== lh) return false; let n = 0; for (const u of s.units) if (!u.dead && ++n > 30) break;
+  return n > 30 && !!(LX_ODD ^= 1);
+}
 function nwLights() {                                                         // luce «a candela»: sorgenti piccole, alone caldo corto, ombre fredde mai nere; due fogli a bassa risoluzione
   const d = L.dark, S = L.S, day = 1 - d, fire = dragon.fireT > 0 ? Math.min(1, dragon.fireT) : 0, q = LQ, t = time;
   const src = (NG.nw && NG.nw.lights && NG.nw.lights()) || [], sp = NG.nw && NG.nw.sun ? NG.nw.sun() : null;
@@ -4444,7 +4475,8 @@ function nwLights() {                                                         //
   const sc = q >= 3 ? .5 : q === 2 ? .34 : .25, lw = Math.max(1, Math.ceil(W * sc)), lh = Math.max(1, Math.ceil(H * sc)), world = c => c.setTransform(k * sc, 0, 0, k * sc, -cam.x * k * sc, groundY * sc);
   if (!LXM) { LXM = document.createElement('canvas'); LXMC = LXM.getContext('2d'); LXA = document.createElement('canvas'); LXAC = LXA.getContext('2d'); }
   // 1) il foglio dell'ombra: di notte un buio grigio-verde (mai nero), più leggero lontano (foschia); le luci lo bucano e il buio torna in fretta
-  const m = LXMC; lxBuf(LXM, m, lw, lh); const hy = Math.max(0, Math.min(lh, groundY * sc));
+  const m = LXMC, hy = Math.max(0, Math.min(lh, groundY * sc)), skip = LX_HALF(lw, lh);
+  if (!skip) { lxBuf(LXM, m, lw, lh);
   if (d > .02) {
     const gg = m.createLinearGradient(0, 0, 0, lh); gg.addColorStop(0, `rgba(28,34,42,${.32 * d})`); gg.addColorStop(hy / lh * .9, `rgba(22,28,32,${.4 * d})`); gg.addColorStop(1, `rgba(10,13,16,${.55 * d})`);
     m.fillStyle = gg; m.fillRect(0, 0, lw, lh);
@@ -4458,13 +4490,13 @@ function nwLights() {                                                         //
   }
   if (S > .02) { const gs = m.createLinearGradient(0, 0, 0, lh); gs.addColorStop(0, `rgba(255,120,60,${.05 * S})`); gs.addColorStop(Math.min(.9, hy / lh + .05), `rgba(220,90,80,${.05 * S})`); gs.addColorStop(1, `rgba(60,26,70,${.16 * S})`); m.fillStyle = gs; m.fillRect(0, 0, lw, lh); }   // al tramonto: aria arancio in alto, ombre viola in basso   // al tramonto le ombre diventano viola
   m.globalAlpha = lerp(.22, .58, d) + .1 * S; m.drawImage(lxVig(), 0, 0, lw, lh); m.globalAlpha = 1;
+  }
   ctx.save(); ctx.drawImage(LXM, 0, 0, lw, lh, 0, 0, W, H); ctx.restore();
   // 2) il foglio della luce, fuso «morbido» (screen: scalda senza mai bruciare il bianco)
-  const a = LXAC; lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';
+  const a = LXAC, nl = .12 + .88 * d; let sunS = null; if (!skip) { lxBuf(LXA, a, lw, lh); a.globalCompositeOperation = 'lighter';
   if (S > .02) { const gw = a.createLinearGradient(0, 0, 0, lh); gw.addColorStop(0, `rgba(255,150,90,${.14 * S})`); gw.addColorStop(Math.min(.95, hy / lh + .05), `rgba(255,120,70,${.08 * S})`); gw.addColorStop(1, 'rgba(200,80,70,0)'); a.fillStyle = gw; a.fillRect(0, 0, lw, lh); }   // aria arancio e rosa
   const wd = day * (1 - S);
   if (wd > .02) { const gd = a.createLinearGradient(0, 0, 0, lh); gd.addColorStop(0, `rgba(255,226,180,${.07 * wd})`); gd.addColorStop(.6, 'rgba(255,226,180,0)'); a.fillStyle = gd; a.fillRect(0, 0, lw, lh); }   // di giorno solo un filo di calore in alto
-  let sunS = null;
   if (sp && !sp.noSun && d < .9) {
     const ws = S * (1 - d), wd2 = (1 - S) * (1 - d), A = clamp01(ws + wd2);
     if (A > .02) { const sx = (sp.day.x * wd2 + sp.set.x * ws) / A, sy = (sp.day.y * wd2 + sp.set.y * ws) / A, x = (sx - cam.x) * k * sc, y = (groundY + sy * k) * sc, M = Math.max(lw, lh);
@@ -4483,6 +4515,7 @@ function nwLights() {                                                         //
   for (const [x, y, al, f] of ffPos) { lxDraw(a, lxSpr(f.c[0], 'soft'), x, y, 40 * f.sz, al * .5);
     if (q >= 3) { for (let j = 1; j <= 2; j++) { const [px, py] = lxFly(f, t - j * .08); lxDraw(a, lxSpr(f.c[0], 'soft'), px, py, (8 - j) * f.sz, al * .35 / j); }
       if (y > -40) lxDraw(a, lxSpr(f.c[0], 'soft'), x, Math.max(y + 26, 4), 38 * f.sz, al * .22, .32); } }
+  LX_SUNS = sunS; } else sunS = LX_SUNS;
   ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.drawImage(LXA, 0, 0, lw, lh, 0, 0, W, H);
   // 3) i punti nitidi: fiammelle piccole color crema (mai bianco pieno), il sole basso del tramonto, le lucciole
   ctx.globalCompositeOperation = 'lighter';
@@ -11345,7 +11378,7 @@ function draw(k, c, o) {                                                    // o
   const m = NG_MODE(); if (m === 'normal') g = c; else { PCOL = m === 'shadow' ? 'rgba(20,12,36,.22)' : NG_FLASH(); g = proxyOf(c); }
   c.save(); c.rotate((o.lean || 0) * .5); const sq = o.sq || 0; c.scale(1 + sq, 1 - sq); fn(p); c.restore(); g = null; return true;
 }
-return { draw, has: k => !!(SUB[k] || DRAW[k]), nw: { ensure: nwEnsure, prep: nwPrep, ready: () => !!NWS && NWS.sets.some(Boolean), back: nwBack, owned: nwOwned, front: nwFront, pt: nwPt, lights: nwLightList, sun: nwSunPos }, sprOff: v => { SPR_OFF = v; }, setRes: v => { SPR_RES = v > 0 ? v : 1; }, dragon: ngDragon, skin: id => !!SKINS[id], frame: () => { SPR_NEW = 0; SPR_MS = 0; }, sprInfo: () => ({ n: SPR.size, px: SPR_PX }) };
+return { draw, has: k => !!(SUB[k] || DRAW[k]), nw: { ensure: nwEnsure, prep: nwPrep, ready: () => !!NWS && NWS.sets.some(Boolean), back: nwBack, owned: nwOwned, front: nwFront, pt: nwPt, lights: nwLightList, sun: nwSunPos }, sprOff: v => { SPR_OFF = v; }, setRes: v => { SPR_RES = v > 0 ? v : 1; }, dragon: ngDragon, skin: id => !!SKINS[id], frame: () => { SPR_NEW = 0; SPR_MS = 0; }, sprFree: () => { SPR_NEW = 0; SPR_MS = 0; }, sprInfo: () => ({ n: SPR.size, px: SPR_PX }) };
 })();
 const NG_H = {"goblin": 72, "orco": 158, "strega": 141, "cavaliere": 126, "arciere": 102, "fionda": 84, "topi": 48, "lupo": 113, "scheletri": 92, "trollponte": 112, "ragno": 50, "zombie": 101, "fuocofatuo": 79, "diavoletto": 82, "rospo": 36, "cornacchia": 77, "gargoyle": 86, "sciame": 90, "lupetti": 55, "scimmie": 115, "gattovolpe": 99, "gnomo": 86, "spaventapasseri": 122, "retopi": 112, "pandizenzero": 57, "mummia": 102, "pupazzo": 79, "matrigna": 138, "reginacuori": 122, "stregone": 147, "gothel": 122, "sirena": 94, "lumacone": 52, "fantasma": 97, "coccodrillo": 37, "ladroni": 105, "barbablu": 123, "omino": 80, "babajaga": 187, "stregamare": 106, "morgana": 109, "grifone": 107, "spirito": 177, "bestia": 86, "ciclope": 184, "senzatesta": 135, "dracula": 119, "medusa": 114, "pescecane": 73, "alberich": 71, "trollspecchio": 101, "mordred": 127, "lupomannaro": 115, "frankenstein": 133, "hyde": 126, "stregatto": 69, "stregaovest": 92, "sherekhan": 66, "krampus": 136, "jabberwocky": 127, "kraken": 141, "idra": 88, "bandersnatch": 83, "zucca": 116, "marzapane": 107, "gigantegh": 185, "uncino": 136, "mangiafuoco": 162, "tremotino": 82, "reginacattiva": 123, "reginanevi": 128, "basilisco": 120, "cavaliereverde": 162, "diavolo": 146, "dragonero": 120, "gigante": 185, "ecate": 120, "circe": 112, "minotauro": 196, "fenice": 119, "soldatino": 113, "principe": 109, "cacciatore": 128, "spiritista": 116, "porcellino": 88, "fata": 102, "re": 168, "bimbo": 55, "hanselgretel": 54, "nano": 69, "raperonzolo": 106, "pifferaio": 132, "musicanti": 127, "carrozza": 109, "ranocchio": 60, "peterpan": 123, "cappuccetto": 78, "robinhood": 122, "gattostivali": 78, "biancaneve": 104, "pinocchio": 100, "merlino": 146, "alice": 98, "wendy": 102, "giglio": 113, "cappellaio": 130, "brucaliffo": 115, "lepre": 99, "alibaba": 112, "sinbad": 135, "guardia": 139, "renna": 110, "fiammiferaia": 75, "pupazzoneve": 70, "cavcristallo": 124, "gemello": 102, "gemelli": 102, "pisello": 113, "tappeto": 94, "aladino": 113, "kai": 101, "gerda": 104, "pollicino": 57, "dragotempesta": 122, "jack": 113, "jackre": 121, "arpa": 98, "arpaincantata": 106, "gallina": 74, "cavnuvole": 136, "yeti": 154, "cobrabianco": 125, "mowgli": 106, "mowglire": 121, "baloo": 123, "bagheera": 64, "bagheerare": 64, "hathi": 102, "hathire": 102, "momotaro": 114, "momotarore": 139, "cane": 67, "canere": 69, "scimmiamomo": 71, "scimmiare": 71, "fagiano": 97, "reoni": 171, "reonifuria": 180, "topo": 38, "scheletro": 92, "pipsciame": 67, "pipistrello": 67, "lupetto": 46, "scimmia": 115, "capoladroni": 105, "ladrone": 71, "matrigna_m": 138, "sorella": 81, "reginacuori_q": 122, "carta": 95, "burattino": 40, "corvo": 77};
 const NG_OLD = Object.assign({}, DRAW), NG_SKIN = new Set(Object.keys(LOOKS).filter(id => !LOOKS[id].tint && !LOOKS[id].filter));   // le skin con gli accessori restano col disegno di prima
@@ -12834,7 +12867,7 @@ let last = performance.now(), acc = 0;
 let FSKIP = 0, SQ_EL = null;
 const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta
 function frame(now) {
-  requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
+  FRAME_T0 = performance.now(); requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
   const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi
   const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();
   let dt = rdt;
@@ -12879,7 +12912,7 @@ function render(dt) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   ctx.translate(-cam.x * k, groundY); ctx.scale(k, k);
-  drawWorldBack(); drawTana(); drawCastle(); if (inStory && SLIDES[story.i].book) drawBook(); if (running || ended) { drawTide(); drawPearls(); } drawUnits(dt); drawHooks(dt); drawShots(); drawParticles(); drawThemeFx();
+  drawWorldBack(); drawTana(); drawCastle(); if (inStory && SLIDES[story.i].book) drawBook(); if (running || ended) { drawTide(); drawPearls(); } drawUnits(dt); pwTick(); drawHooks(dt); drawShots(); drawParticles(); drawThemeFx();
   ctx.restore();
   lights();
   if (GALLERY) galLabels();
