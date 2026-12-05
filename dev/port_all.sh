@@ -20,4 +20,5 @@ python3 port_res.py
 python3 port_bil.py
 python3 port_fluido.py
 python3 port_pavimento.py
+python3 port_fps.py
 python3 build.py

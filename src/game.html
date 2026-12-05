@@ -71,6 +71,7 @@ body.inMenu .top, body.inMenu .hud{display:none}
   padding-block:8px calc(8px + env(safe-area-inset-bottom,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .cat{display:flex;gap:8px;align-items:stretch}
 .catbar{flex:1;min-width:0;position:relative;height:40px;border:2px solid var(--ink);border-radius:12px;background:#3a2a4a;overflow:hidden}
+#fpsBox{position:fixed;top:calc(env(safe-area-inset-top,0px) + 2px);left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 10px/1.3 ui-monospace,Menlo,Consolas,monospace;color:#fff;background:rgba(0,0,0,.62);padding:2px 7px;border-radius:8px;white-space:nowrap}
 #catFill{position:absolute;inset:0 auto 0 0;width:100%;transform-origin:0 50%;transform:scaleX(0);will-change:transform;background:linear-gradient(180deg,var(--evil2),var(--evil))}
 #catTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--display);font-size:18px;color:#fff;text-shadow:0 2px 0 var(--ink);font-variant-numeric:tabular-nums}
 .horn{width:16px;height:16px;flex:none}
@@ -917,6 +918,7 @@ button:focus-visible{outline:3px solid #5aa0ff;outline-offset:2px}
         <label class="setRow"><span>💥 Effetti</span><input type="range" id="setSfx" min="0" max="100" step="5"></label>
         <label class="setRow"><span>👹 Versi</span><input type="range" id="setVox" min="0" max="100" step="5"></label>
         <div class="setRow"><span>📳 Vibrazione</span><button class="upBtn" id="setVib" aria-pressed="true">Sì</button></div>
+        <div class="setRow"><span>📊 Contatore fotogrammi</span><button class="upBtn" id="setFps" aria-pressed="false">No</button></div>
         <div class="setRow lang"><span>✨ Luci</span><div class="langBtns q4" id="setLuci"><button class="upBtn" data-q="auto">Auto</button><button class="upBtn" data-q="3">Alte</button><button class="upBtn" data-q="2">Medie</button><button class="upBtn" data-q="1">Basse</button></div></div>
         <div class="setRow lang"><span>🌐 Lingua</span><div class="langBtns" id="setLang" data-noi18n><button class="upBtn" data-lang="en">English</button><button class="upBtn" data-lang="it">Italiano</button><button class="upBtn" data-lang="es">Español</button></div></div>
         <div class="cloudBox" id="cloudBox">
@@ -12801,6 +12803,7 @@ setInterval(musicUpdate, 250); try { musicEl('menu'); musicEl('story'); } catch 
 function showSettings() {                                                  // impostazioni: volumi e vibrazione
   const S = SND.set; $('setMus').value = Math.round(S.mus * 100); $('setSfx').value = Math.round(S.sfx * 100); $('setVox').value = Math.round(S.vox * 100);
   document.querySelectorAll('#setLuci button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === String(LQ_SET))));
+  $('setFps').textContent = FPS_ON ? 'Sì' : 'No'; $('setFps').setAttribute('aria-pressed', String(FPS_ON));
   $('setVib').textContent = S.vib ? 'Sì' : 'No'; $('setVib').setAttribute('aria-pressed', String(S.vib)); $('ovSet').hidden = false;
   cloudPaint();
 }
@@ -12810,6 +12813,7 @@ function sndWire() {
   for (const [id, k] of [['setMus', 'mus'], ['setSfx', 'sfx'], ['setVox', 'vox']]) $(id).oninput = e => { SND.set[k] = +e.target.value / 100; sndApply(); const now = performance.now(); if (now - testT > 250) { testT = now; if (k === 'sfx') sfx('hit1', {vol:.8}); if (k === 'vox') sfx('goblin', {voice:1, rate:VOICE.goblin}); } };
   document.querySelectorAll('#setLang button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.lang === LANG); b.onclick = () => setLang(b.dataset.lang); });
   document.querySelectorAll('#setLuci button').forEach(b => b.onclick = () => { lqSet(b.dataset.q); showSettings(); });
+  $('setFps').onclick = () => { fpsSet(!FPS_ON); showSettings(); };
   $('setVib').onclick = () => { SND.set.vib = !SND.set.vib; sndSave(); showSettings(); if (SND.set.vib) vibrate(40); };
   $('setOk').onclick = () => { $('ovSet').hidden = true; };
   $('sndBtn').onclick = showSettings; $('sndBtn2').onclick = showSettings; $('mLives').onclick = showNoLives; if (BETA) $('mLives').hidden = true;
@@ -12866,8 +12870,21 @@ function battleLight() {                                                    // g
 let last = performance.now(), acc = 0;
 let FSKIP = 0, SQ_EL = null;
 const SQ_THR = () => inMenu && !running && (SQ_EL || (SQ_EL = ['squad', 'forge', 'wanted', 'album', 'shop', 'clan', 'friends', 'board', 'online', 'miss', 'capr'].map($).filter(Boolean))).some(e => !e.hidden);   // schermate con le liste: la scena dietro è scurita e quasi coperta
+let FPS_ON = false, FPS_EL = null, FPS_D = [], FPS_J = [], FPS_LAST = 0, FPS_SHOW = 0;
+try { FPS_ON = localStorage.getItem('dw_fps') === '1'; } catch (e) {}
+function fpsSet(v) { FPS_ON = v; try { localStorage.setItem('dw_fps', v ? '1' : '0'); } catch (e) {} if (FPS_EL) FPS_EL.hidden = !v; FPS_D = []; FPS_J = []; }
+function fpsTick(now) {                                                     // quanto dura ogni fotogramma e quanto lavora il gioco dentro
+  if (!FPS_EL) { FPS_EL = document.createElement('div'); FPS_EL.id = 'fpsBox'; FPS_EL.setAttribute('aria-hidden', 'true'); document.body.appendChild(FPS_EL); }
+  FPS_EL.hidden = false; const t0 = FRAME_T0;
+  if (FPS_LAST) FPS_D.push([now, now - FPS_LAST]); FPS_LAST = now; queueMicrotask(() => FPS_J.push([now, performance.now() - t0]));   // a fotogramma finito
+  while (FPS_D.length && now - FPS_D[0][0] > 10000) FPS_D.shift(); while (FPS_J.length && now - FPS_J[0][0] > 1000) FPS_J.shift();
+  if (now - FPS_SHOW < 500) return; FPS_SHOW = now;
+  const s1 = FPS_D.filter(d => now - d[0] <= 1000), fps = s1.length, worst = Math.max(0, ...FPS_D.filter(d => now - d[0] <= 2000).map(d => d[1])), jank = FPS_D.filter(d => d[1] > 34).length;
+  const js = FPS_J.map(d => d[1]).sort((a, b) => a - b), jm = js.length ? js[js.length >> 1] : 0, nu = !inMenu && s && s.units ? s.units.filter(u => !u.dead).length : 0;
+  FPS_EL.textContent = `${fps} fps · max ${Math.round(worst)} ms · JS ${jm.toFixed(1)} ms · ⚠️ ${jank}/10s` + (nu ? ` · 👾 ${nu}` : '') + ` · RES ${Math.round(RES * 100)}% · LQ ${LQ}`;
+}
 function frame(now) {
-  FRAME_T0 = performance.now(); requestAnimationFrame(frame);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
+  FRAME_T0 = performance.now(); requestAnimationFrame(frame); if (FPS_ON) fpsTick(now);                                            // il prossimo fotogramma è prenotato anche se questo dovesse fallire
   const thr = SQ_THR(); if (thr && (FSKIP = (FSKIP + 1) % 5)) return;     // un fotogramma su cinque: il telefono resta libero per i tocchi
   const rdt = Math.min(.1, (now - last) / 1000); last = now; time += rdt; if (!thr) { lqTick(rdt); resTick(rdt); } lqLater(); resLater();
   let dt = rdt;
