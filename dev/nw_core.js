@@ -5,9 +5,11 @@ function nwApply(P) { ({ LX, CX, WW, VW, G0, HOR, BASE, DY, OY, H, S } = P); WOR
 function nwGround(w) {                                                       // il terreno del prototipo, senza tana e castello
   const W = WD();
   const gg = g.createLinearGradient(0, HOR, 0, H); W.gr.forEach((c, i) => gg.addColorStop([0, .16, .55, 1][i], c)); g.fillStyle = gg; g.fillRect(0, HOR, w, H - HOR);
-  for (let i = 0; i < 12; i++) { const x = rr(0, w), y = rr(G0 - 32, G0 + DY), r = rr(90, 190), p = g.createRadialGradient(x, y, 0, x, y, r); p.addColorStop(0, i % 3 ? W.patch[0] : W.patch[1]); p.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(0, y * .62); g.scale(1, .38); g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
+  const pat = []; for (let i = 0; i < 12; i++) pat.push([rr(0, w), rr(G0 - 32, G0 + DY), rr(90, 190), i % 3 ? W.patch[0] : W.patch[1]]);   // le macchie d'ombra del prato: si decidono qui...
   if (W.groundFx) W.groundFx(w);
   OBG = { inside: () => false }; if (OBK && OBS[OBK]) { obGeo(); OBS[OBK].draw(OBG, W); }
+  for (const [x, y, r, col] of pat) { if (OBG.inside(x, y, 1.25)) continue;   // ...e si stendono dopo l'ostacolo, così il suo bordo non le taglia (quelle sopra l'ostacolo no)
+    const p = g.createRadialGradient(x, y, 0, x, y, r); p.addColorStop(0, col); p.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(0, y * .62); g.scale(1, .38); g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
   const items = []; for (let i = 0; i < 300 * w / 1300; i++) items.push([rr(0, w), HOR + 6 + Math.pow(rnd(), 1.4) * (H - HOR - 10), rnd()]);
   items.sort((a, b) => a[1] - b[1]);
   for (const [x, y, k] of items) { const d = (y - HOR) / (H - HOR), s = .35 + d * 1.1, pT = G0 + .78 * DEP(x, 0) * DY - 8, inLane = (y > pT && y < pT + .22 * DY + 22) || OBG.inside(x, y, 1.12) || (x < LX + 190 && y < BASE + 70) || (x > CX - 190 && y < BASE + 70);
