@@ -15,7 +15,8 @@ function nwGround(w) {                                                       // 
   for (const [x, y, k] of items) { const d = (y - HOR) / (H - HOR), s = .35 + d * 1.1, pT = G0 + .78 * DEP(x, 0) * DY - 8, inLane = (y > pT && y < pT + .22 * DY + 22) || OBG.inside(x, y, 1.12) || (x < LX + 190 && y < BASE + 70) || (x > CX - 190 && y < BASE + 70);
     W.scatter(x, y, s, k, d, inLane); }
 }
-const nwFree = st => { for (const z of st.sets) if (z) for (const c of [z.bg, z.lair, z.castle]) c.width = c.height = 0; };
+const nwFree = st => { for (const t in NW_MIX) { const m = NW_MIX[t]; if (st.sets.some(z => z && [z.bg, z.lair, z.castle].some(c => c === m.A || c === m.B))) { m.cv.width = m.cv.height = 0; delete NW_MIX[t]; } }   // anche i fogli già fusi di quel mondo
+  for (const z of st.sets) if (z) for (const c of [z.bg, z.lair, z.castle]) c.width = c.height = 0; };
 const nwSnap = () => ({ g, RAW, TIME, seed, LIGHTS, FLAMES, FLAGS, OBA, LITOK, S, H, WW, VW, HOR, LX, CX, BASE, G0, DY, OY });
 const nwPut = o => { g = o.g; RAW = o.RAW; TIME = o.TIME; seed = o.seed; LIGHTS = o.LIGHTS; FLAMES = o.FLAMES; FLAGS = o.FLAGS; OBA = o.OBA; LITOK = o.LITOK; S = o.S; H = o.H; WW = o.WW; VW = o.VW; HOR = o.HOR; LX = o.LX; CX = o.CX; BASE = o.BASE; G0 = o.G0; DY = o.DY; OY = o.OY; };
 function* nwPause(st) { st.mine = nwSnap(); nwPut(st.outer); yield; st.outer = nwSnap(); nwApply(st.P); nwPut(st.mine); }   // pausa: il gioco ritrova tutto com'era, poi si riprende da qui
@@ -71,7 +72,7 @@ function nwEnsure(v) {                                                       // 
   if (NWS && NWS !== hit) nwKeep(NWS);
   NWS = hit || nwMake(v, key);
   NWS.first = nwFirst(v.p);
-  if (!v.lazy && !NWS.sets.some(Boolean)) NWS.sets[NWS.first] = nwBuild(NWS.first, NWS.P);   // il primo momento del giorno subito, per disegnare (all'apertura invece a pezzi: lazy)
+  if (!v.lazy && NWS.sets.some(z => !z)) { NWS.run = null; for (const i of [NWS.first, 0, 1, 2]) if (!NWS.sets[i]) NWS.sets[i] = nwBuild(i, NWS.P); }   // tutti e tre i momenti del giorno subito: dopo, in battaglia, niente pezzi che arrivano e niente scatti (all'apertura invece a pezzi, dietro la copertina)
   nwMore(NWS);
   return true;
 }
@@ -102,14 +103,32 @@ function nwMore(me) {                                                        // 
   };
   clearTimeout(me.tm); me.run = null; me.tm = setTimeout(step, me.sets.some(Boolean) ? 60 : 0);
 }
+function nwFinish(ms) {                                                       // all'apertura, dietro la copertina col drago: si finisce di preparare il mondo, ms alla volta
+  const me = NWS; if (!me) return false; clearTimeout(me.tm); const t0 = performance.now();
+  while (performance.now() - t0 < ms) {
+    if (!me.run) { const i = [me.first ?? 0, 0, 1, 2].find(j => !me.sets[j]); if (i == null) return true; me.run = { i, it: nwBuildG(i, me.P) }; }
+    const r = me.run.it.next(); if (r.done) { me.sets[me.run.i] = r.value; me.run = null; }
+  }
+  return !me.sets.some(z => !z);
+}
 function nwW(p) {                                                            // quanto pesa giorno, tramonto e notte (sfuma tra due)
   const w = [0, 0, 0]; if (p < .5) { const f = ease(Math.max(0, p) / .5); w[0] = 1 - f; w[1] = f; } else { const f = ease(Math.min(1, (p - .5) / .5)); w[1] = 1 - f; w[2] = f; }
   for (let i = 0; i < 3; i++) if (w[i] > 0 && !NWS.sets[i]) { const j = [i - 1, i + 1, i - 2, i + 2].find(j => j >= 0 && j < 3 && NWS.sets[j]); if (j != null) w[j] += w[i]; w[i] = 0; }
   return w;
 }
-function nwBlend(c, wts, pick, draw) {
+const NW_MIX = {};                                                            // giorno+tramonto o tramonto+notte già fusi in un foglio solo: si rifà solo quando la sfumatura cambia di un passo (1/40)
+function nwBlend(c, wts, pick, draw, tag) {
   const idx = [0, 1, 2].filter(i => wts[i] > .002 && NWS.sets[i]); if (!idx.length) return;
-  const a0 = c.globalAlpha; draw(pick(NWS.sets[idx[0]])); if (idx[1] != null) { c.globalAlpha = a0 * wts[idx[1]]; draw(pick(NWS.sets[idx[1]])); c.globalAlpha = a0; }
+  const a0 = c.globalAlpha;
+  if (idx[1] != null && tag) {                                               // due momenti insieme: prima si incollavano due fogli grandi a ogni fotogramma, ora uno
+    const A = pick(NWS.sets[idx[0]]), B = pick(NWS.sets[idx[1]]), q = Math.round(wts[idx[1]] * 40) / 40; let m = NW_MIX[tag];
+    if (!m || m.A !== A || m.B !== B || m.q !== q) {
+      if (!m || m.A !== A || m.B !== B) { if (m) m.cv.width = m.cv.height = 0; m = NW_MIX[tag] = { cv: document.createElement('canvas') }; m.cv.width = A.width; m.cv.height = A.height; m.x = m.cv.getContext('2d'); m.cv.box = A.box; }
+      m.A = A; m.B = B; m.q = q; const x = m.x; x.globalAlpha = 1; x.clearRect(0, 0, m.cv.width, m.cv.height); x.drawImage(A, 0, 0); x.globalAlpha = q; x.drawImage(B, 0, 0, m.cv.width, m.cv.height); x.globalAlpha = 1;
+    }
+    draw(m.cv); return;
+  }
+  draw(pick(NWS.sets[idx[0]])); if (idx[1] != null) { c.globalAlpha = a0 * wts[idx[1]]; draw(pick(NWS.sets[idx[1]])); c.globalAlpha = a0; }
 }
 const nwSet0 = () => NWS.sets.find(Boolean);
 const nwNight = (c, n) => n > .05 && typeof c === 'string' && c[0] === '#' && c.length === 7 ? mix(c, '#141030', .38 * n) : c;   // di notte le bandiere si scuriscono
@@ -119,7 +138,7 @@ const nwTime = p => p < .25 ? 0 : p < .75 ? 1 : 2;
 function nwBack(c, p, t) {
   if (!NWS || !NWS.sets.some(Boolean)) return; nwApply(NWS.P); T = t; TIME = nwTime(p); const wts = nwW(p), W = WD(), s0 = nwSet0();
   g = c; RAW = 1; c.save(); c.translate(NWS.P.l, -G0 * NW_SX); c.scale(NW_SX, NW_SX);
-  nwBlend(c, wts, z => z.bg, im => c.drawImage(im, 0, OY, WW, H - OY));
+  nwBlend(c, wts, z => z.bg, im => c.drawImage(im, 0, OY, WW, H - OY), 'bg');
   if (wts[1] > .02 && !W.noSun) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = wts[1]; const sx = VW * .6, sy = 262;           // i raggi del tramonto
     for (let i = 0; i < 6; i++) { const a = -2.5 + i * .38 + Math.sin(T * .2 + i) * .04, wd = .07 + (i % 2) * .04; const rg = c.createRadialGradient(sx, sy, 20, sx, sy, 520); rg.addColorStop(0, 'rgba(255,220,150,.16)'); rg.addColorStop(1, 'rgba(255,220,150,0)'); c.fillStyle = rg; c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + Math.cos(a - wd) * 620, sy + Math.sin(a - wd) * 620); c.lineTo(sx + Math.cos(a + wd) * 620, sy + Math.sin(a + wd) * 620); c.fill(); }
     c.restore(); }
@@ -134,7 +153,7 @@ function nwOwned(c, who, p, t, o) {                                          // 
   const AX = who === 'L' ? LX : CX, TX = (o.at === 'C' ? CX : o.at === 'L' ? LX : AX) + (o.dx || 0) / NW_SX, sc = o.s || 1, sg = o.flip ? -1 : 1, dy = (o.dy || 0) / NW_SX;
   NWS.ow[who].push({ AX, TX, sc, sg, dy });
   g = c; RAW = 1; c.save(); c.translate(NWS.P.l, -G0 * NW_SX); c.scale(NW_SX, NW_SX); c.translate(TX, BASE + dy); c.scale(sg * sc, sc); c.translate(-AX, -BASE);
-  nwBlend(c, wts, z => who === 'L' ? z.lair : z.castle, im => c.drawImage(im, im.box[0], im.box[1], im.box[2] - im.box[0], im.box[3] - im.box[1]));
+  nwBlend(c, wts, z => who === 'L' ? z.lair : z.castle, im => c.drawImage(im, im.box[0], im.box[1], im.box[2] - im.box[0], im.box[3] - im.box[1]), who);
   for (const f of s0.flames) if (f.own === who) flame(f.x, f.y, T, f.s, f.c);
   for (const f of s0.flags) if (f.own === who) flag(f.x, f.y, T, nwNight(f.c, wts[2]));
   if (o.cracks) { c.save(); c.translate(AX, BASE); c.strokeStyle = o.crackC || '#2a2140'; c.lineWidth = 3.4; c.lineJoin = c.lineCap = 'round'; c.beginPath();      // il castello si crepa

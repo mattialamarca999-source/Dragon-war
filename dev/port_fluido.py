@@ -215,3 +215,4 @@ patch('game.html', [
   "function nwLights() {", 'function LX_HALF('),
 ])
 print('pronti e luci ok')
+
