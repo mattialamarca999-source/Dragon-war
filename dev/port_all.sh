@@ -22,4 +22,6 @@ python3 port_fluido.py
 python3 port_pavimento.py
 python3 port_fps.py
 python3 port_boot.py
+python3 port_moto.py
+python3 port_mazzi.py
 python3 build.py

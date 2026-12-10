@@ -394,11 +394,11 @@ html:not([lang=it]) .scrHead>b{font-size:clamp(18px,5.6vw,24px)}
 .node .nm{font-family:var(--display);font-size:14px;line-height:1.05;text-align:center;width:120px;text-wrap:balance;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill}
 .node.lock .nm{color:#b9b2c8}
 .sqDecks{display:flex;gap:6px;width:min(460px,100%);align-self:center}
-.sqDecks button{flex:1;font:400 15px var(--display);padding:6px 4px;border:3px solid var(--ink);border-radius:12px;box-shadow:0 3px 0 #000;color:#fff;cursor:pointer;opacity:.55;line-height:1.05}
+.sqDecks button{flex:1;min-width:0;font:400 14px var(--display);padding:6px 2px;border:3px solid var(--ink);border-radius:12px;box-shadow:0 3px 0 #000;color:#fff;cursor:pointer;opacity:.55;line-height:1.05}
 .sqDecks button small{display:block;font:800 11px var(--body,inherit);opacity:.9}
 .sqDecks button[aria-pressed="true"]{opacity:1;transform:translateY(-2px);box-shadow:0 5px 0 #000}
 .sqDecks button.lock{filter:grayscale(.85);opacity:.4}
-.sqDecks button[data-d="0"]{background:#c42a3a}.sqDecks button[data-d="1"]{background:#2a62c4}.sqDecks button[data-d="2"]{background:#2a9a4a}
+.sqDecks button[data-d="0"]{background:#c42a3a}.sqDecks button[data-d="1"]{background:#2a62c4}.sqDecks button[data-d="2"]{background:#2a9a4a}.sqDecks button[data-d="3"]{background:#8a3ac4}.sqDecks button[data-d="4"]{background:#d9822b}
 .sqAvg{align-self:center;display:flex;align-items:center;gap:8px;font:800 14px var(--body);color:#f3e2ff}.sqAvg b{font:400 20px var(--display);color:#ffd35a;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}.sqAvg i{font-style:normal;font:900 12px var(--body);border:2px solid var(--ink);border-radius:8px;padding:1px 8px;color:var(--ink)}
 .sqSlots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;width:min(460px,100%);align-self:center}
 .slot{position:relative;aspect-ratio:1/1;border:3px dashed rgba(255,211,90,.5);border-radius:14px;background:rgba(20,14,36,.6);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden;cursor:pointer;color:#fff;padding:0 0 4px}
@@ -1077,7 +1077,7 @@ save.ru = save.ru ?? (BETA ? 99999 : 10); save.eggInv = Object.assign({base:0, b
  save.beaten = save.beaten || {}; save.ach = save.ach || {}; save.shop = save.shop || {}; save.daily = save.daily || {};                                               // Capricci vinti e record
 save.unlocked = save.unlocked || DW.START.slice();
 save.squad = (save.squad || DW.START).filter(kk => DW.U[kk]).slice(0, DW.DECK);
-save.decks = (save.decks || [save.squad, [], []]).map(d => (d || []).filter(kk => DW.U[kk]).slice(0, DW.DECK)); save.deckI = save.deckI || 0;   // tre mazzi: rosso, blu, verde
+save.decks = (save.decks || [save.squad, [], []]).map(d => (d || []).filter(kk => DW.U[kk]).slice(0, DW.DECK)); while (save.decks.length < 5) save.decks.push([]); save.deckI = save.deckI || 0;   // cinque mazzi: i vecchi restano, i nuovi partono vuoti   // tre mazzi: rosso, blu, verde
 save.decks[save.deckI] = save.squad;
 const UNLOCK = {pupazzo:{w:5, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 6'}, zucca:{w:6, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 7'}, gothel:{w:7, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 8'}, marzapane:{w:8, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 9'}, alberich:{w:9, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 10'}, sirena:{w:10, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 11'}, bandersnatch:{w:11, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 12'}, ladroni:{w:12, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 13'}, gigantegh:{w:13, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 14'}, trollspecchio:{w:14, kind:'boss', noEgg:1, txt:'Batti il boss della mappa 15'}, dragonero:{pass:1, txt:'Livello 30 del Pass d’oro · Stagione 1'}, yeti:{pass:1, txt:'Livello 30 del Pass d’oro · Stagione 2'}, krampus:{fr:80}, jabberwocky:{fr:80}, kraken:{fr:80}, idra:{fr:80}, mordred:{fr:60}, lupomannaro:{fr:60}, frankenstein:{fr:60}, hyde:{fr:60}, trollponte:{fr:20}, scheletri:{fr:20}, lupo:{gift:0, txt:'Vinci il castello 1'}, strega:{gift:1, txt:'Vinci il castello 2'}, gattovolpe:{w:0, kind:'boss', txt:'Batti il boss della mappa 1'}, gnomo:{fr:20}, spaventapasseri:{fr:20}, matrigna:{fr:40}, retopi:{fr:40}, omino:{fr:60}, babajaga:{fr:60}, stregamare:{fr:60}, reginacattiva:{fr:100}, reginanevi:{fr:100}, pandizenzero:{fr:40}, mummia:{fr:40}, morgana:{fr:60}, grifone:{fr:60}, spirito:{fr:60}, bestia:{fr:60}, ciclope:{fr:60}, senzatesta:{fr:60}, dracula:{secret:1}, medusa:{fr:60}, basilisco:{fr:100}, cavaliereverde:{fr:100}, reginacuori:{fr:40}, stregone:{fr:40}, pescecane:{fr:60}, diavolo:{fr:100},
   fantasma:{fr:20, st:15}, coccodrillo:{fr:20, st:30}, barbablu:{fr:20, st:60},
@@ -12272,8 +12272,8 @@ function showSquad(w, i, opt = {}) {
   $('sqInfo').textContent = sqMax === 1 ? 'Un solo cattivo: scegli quello giusto. Tienilo premuto per vedere cosa fa.' : 'Tocca un cattivo per metterlo in squadra o toglierlo. Tienilo premuto per vedere cosa fa.';
   renderSquad(); sqFilter();
 }
-const DECK_AT = [0, 2, 5], DECK_NAME = ['Mazzo 1', 'Mazzo 2', 'Mazzo 3'];                 // il blu si apre al mondo 3, il verde al mondo 6
-const deckOpen = i => worldOpen(DECK_AT[i]);
+const DECK_AT = [0, 2, 5, 14, 19], DECK_NAME = ['Mazzo 1', 'Mazzo 2', 'Mazzo 3', 'Mazzo 4', 'Mazzo 5'];   // il 4° al mondo 15, il 5° al mondo 20                 // il blu si apre al mondo 3, il verde al mondo 6
+const deckOpen = i => DECK_AT[i] < DW.WORLDS.length && worldOpen(DECK_AT[i]);   // un mondo che non c'è ancora: mazzo chiuso
 function setTx(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; }   // scrive solo se il testo cambia (niente lavoro inutile)
 function sqPaint(kk, c) {                                                   // una carta della griglia: nome, lucchetto, costo e livello di adesso
   const sec = !!secretLocked(kk), lock = !isUnlocked(kk);
@@ -12935,7 +12935,7 @@ function frame(now) {
     if (viaT > 0) viaT -= rdt;
     if (!tutTick(rdt)) {                                                   // un passo del tutorial che aspetta il tocco ferma la battaglia
       if (GUEST()) guestTick();                                           // l'amico non simula: disegna quello che arriva
-      else { acc += dt * speed; while (acc >= 1 / 60) { DW.step(s, 1 / 60); acc -= 1 / 60; } }
+      else { acc += dt * speed; while (acc >= 1 / 60) { motoPrev(); DW.step(s, 1 / 60); acc -= 1 / 60; } }
     }
     if (MP() && NET.g.role === 'host') hostTick(rdt);
     handleEvents();
@@ -12950,9 +12950,24 @@ function frame(now) {
     updateParticles(dt);
   }
   if (toastT > 0 && (toastT -= rdt) <= 0) $('toast').classList.remove('on');
-  if (!(inMenu && !$('ovEgg').hidden)) render(live ? dt : 0);       // con le uova aperte lo sfondo è coperto: non lo ridisegniamo, così l'animazione resta fluida
+  const mo = motoIn(); try { if (!(inMenu && !$('ovEgg').hidden)) render(live ? dt : 0); } finally { if (mo) motoOut(); }   // si disegna tra un passo e l'altro, poi le posizioni tornano quelle vere       // con le uova aperte lo sfondo è coperto: non lo ridisegniamo, così l'animazione resta fluida
   if (!inMenu) updateHud();
   if (tut && tut.shown) tutPlace();
+}
+function motoPrev() {                                                       // prima di ogni passo: dove sono adesso (per disegnarli a metà strada)
+  for (const u of s.units) u._px = u.x;
+  if (s.shots) for (const p of s.shots) { p._px = p.x; p._pt = p.t; }
+}
+function motoIn() {                                                         // posizioni da disegnare: tra il passo prima e quello dopo, secondo il tempo avanzato
+  if (inMenu || !running || !s || !s.units || (typeof GUEST === 'function' && GUEST())) return false;
+  const a = Math.max(0, Math.min(1, acc * 60));
+  for (const u of s.units) if (u._px !== undefined) { u._cx = u.x; u.x = u._px + (u.x - u._px) * a; }
+  if (s.shots) for (const p of s.shots) if (p._pt !== undefined) { p._cx = p.x; p._ct = p.t; p.x = p._px + (p.x - p._px) * a; p.t = p._pt + (p.t - p._pt) * a; }
+  return true;
+}
+function motoOut() {                                                        // le posizioni vere tornano al loro posto (la partita non si accorge di niente)
+  for (const u of s.units) if (u._cx !== undefined) { u.x = u._cx; u._cx = undefined; }
+  if (s.shots) for (const p of s.shots) if (p._ct !== undefined) { p.x = p._cx; p.t = p._ct; p._ct = undefined; }
 }
 function render(dt) {
   if (GALLERY) galCamera(); else if (inStory) storyCamera();
