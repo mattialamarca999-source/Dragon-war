@@ -88,6 +88,7 @@ body.inMenu .top, body.inMenu .hud{display:none}
 .catbar{flex:1;min-width:0;position:relative;height:40px;border:2px solid var(--ink);border-radius:12px;background:#3a2a4a;overflow:hidden}
 #fpsBox{position:fixed;top:calc(env(safe-area-inset-top,0px) + 2px);left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 10px/1.3 ui-monospace,Menlo,Consolas,monospace;color:#fff;background:rgba(0,0,0,.62);padding:2px 7px;border-radius:8px;white-space:nowrap}
 #bootCover{position:fixed;inset:0;z-index:10000;background:#16121f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .3s}#bootCover img{width:120px;height:120px;border-radius:28px;box-shadow:0 8px 30px rgba(0,0,0,.5)}#bootCover i{display:block;width:56px;height:6px;border-radius:3px;background:linear-gradient(90deg,#ff6a2a,#ffd35a);animation:bootP .8s ease-in-out infinite alternate}@keyframes bootP{from{opacity:.35;transform:scaleX(.45)}to{opacity:1;transform:scaleX(1)}}#bootCover.out{opacity:0;pointer-events:none}
+.ageSel{display:flex;gap:8px}.ageSel select,.parRow select{flex:1;min-width:0;font:700 16px var(--body,inherit);padding:8px;border:2px solid var(--ink);border-radius:10px;background:#fff8e6;color:var(--ink)}.parRow{display:flex;align-items:center;gap:8px;font-weight:700}.parRow span{flex:1}.parChk input{width:22px;height:22px;flex:none}.ageErr{color:#a4161a;font-weight:800;min-height:1.2em;margin:0}.legalLinks{text-align:center;margin:0}.legalLinks a{color:#5b2b91;font-weight:800}
 #catFill{position:absolute;inset:0 auto 0 0;width:100%;transform-origin:0 50%;transform:scaleX(0);will-change:transform;background:linear-gradient(180deg,var(--evil2),var(--evil))}
 #catTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--display);font-size:18px;color:#fff;text-shadow:0 2px 0 var(--ink);font-variant-numeric:tabular-nums}
 .horn{width:16px;height:16px;flex:none}
@@ -935,6 +936,7 @@ button:focus-visible{outline:3px solid #5aa0ff;outline-offset:2px}
         <label class="setRow"><span>💥 Effetti</span><input type="range" id="setSfx" min="0" max="100" step="5"></label>
         <label class="setRow"><span>👹 Versi</span><input type="range" id="setVox" min="0" max="100" step="5"></label>
         <div class="setRow"><span>📳 Vibrazione</span><button class="upBtn" id="setVib" aria-pressed="true">Sì</button></div>
+        <div class="setRow" id="setParRow" hidden><span>👪 Permesso del genitore</span><button class="upBtn" id="setPar">No</button></div>
         <div class="setRow"><span>📊 Contatore fotogrammi</span><button class="upBtn" id="setFps" aria-pressed="false">No</button></div>
         <div class="setRow lang"><span>✨ Luci</span><div class="langBtns q4" id="setLuci"><button class="upBtn" data-q="auto">Auto</button><button class="upBtn" data-q="3">Alte</button><button class="upBtn" data-q="2">Medie</button><button class="upBtn" data-q="1">Basse</button></div></div>
         <div class="setRow lang"><span>🌐 Lingua</span><div class="langBtns" id="setLang" data-noi18n><button class="upBtn" data-lang="en">English</button><button class="upBtn" data-lang="it">Italiano</button><button class="upBtn" data-lang="es">Español</button></div></div>
@@ -948,6 +950,7 @@ button:focus-visible{outline:3px solid #5aa0ff;outline-offset:2px}
           </div>
           <button class="cloudDel" id="cloudDel">Elimina il mio account e i miei dati</button>
         </div>
+        <p class="note legalLinks"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="termini.html" target="_blank" rel="noopener">Termini e condizioni</a> · <a href="elimina-account.html" target="_blank" rel="noopener">Elimina account</a></p>
         <button class="big" id="setOk">Fatto</button>
       </div>
     </div>
@@ -969,6 +972,34 @@ button:focus-visible{outline:3px solid #5aa0ff;outline-offset:2px}
         <p class="note" id="ucNeed"></p>
         <button class="big" id="ucUp"></button>
         <button class="big alt" id="ucClose">Chiudi</button>
+      </div>
+    </div>
+    <div class="ov" id="ovAge" hidden>
+      <div class="card">
+        <h2>Prima di giocare online</h2>
+        <p class="note">Quando sei nato o nata? Serve solo a sapere quali funzioni online puoi usare: la data non viene salvata.</p>
+        <div class="ageSel"><select id="ageM" aria-label="Mese di nascita"></select><select id="ageY" aria-label="Anno di nascita"></select></div>
+        <p class="note ageErr" id="ageErr" role="alert"></p>
+        <div class="pair"><button class="big alt" id="ageNo">Annulla</button><button class="big" id="ageOk">Continua</button></div>
+        <p class="note legalLinks"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="termini.html" target="_blank" rel="noopener">Termini</a></p>
+      </div>
+    </div>
+    <div class="ov" id="ovKid" hidden>
+      <div class="card">
+        <h2>I clan si aprono a 14 anni</h2>
+        <p class="note">Nei clan si scrive in una chat con giocatori che non conosci: sotto i 14 anni serve il permesso di un genitore. Intanto puoi giocare con gli amici usando il codice amico.</p>
+        <button class="big" id="kidOk">Va bene</button>
+        <button class="big alt" id="kidPar">Sono un genitore</button>
+      </div>
+    </div>
+    <div class="ov" id="ovPar" hidden>
+      <div class="card">
+        <h2>Per il genitore o tutore</h2>
+        <p class="note">Con il tuo permesso tuo figlio o tua figlia potrà essere trovato cercando il suo nome, entrare nei clan e scrivere nella loro chat, e comparire nella classifica. Puoi togliere il permesso quando vuoi dalle Impostazioni.</p>
+        <label class="parRow"><span>In che anno sei nato o nata?</span><select id="parY" aria-label="Anno di nascita del genitore"></select></label>
+        <label class="parRow parChk"><input type="checkbox" id="parChk"><span>Sono il genitore o chi ne fa le veci e do il permesso.</span></label>
+        <p class="note ageErr" id="parErr" role="alert"></p>
+        <div class="pair"><button class="big alt" id="parNo">Annulla</button><button class="big" id="parOk">Do il permesso</button></div>
       </div>
     </div>
     <div class="ov" id="ovPick" hidden>
@@ -1037,4 +1068,4 @@ button:focus-visible{outline:3px solid #5aa0ff;outline-offset:2px}
   <div class="tutHand" id="tutHand" hidden><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M17 4c3 0 5 2 5 5v16l2-.6c1-4.8 8.4-4.6 8.8.6l.6-.2c1.4-4.2 8.2-3.6 8.4 1.4l.4-.1c1.8-3.4 7-2.4 7 2.6V40c0 9-6.6 14-14.6 14h-6c-6 0-9.6-3-12.6-8L7 35.4c-2-3.2 1.6-6.8 5-4.8V9c0-3 2-5 5-5z" fill="#fffaf0" stroke="#1c1a24" stroke-width="3" stroke-linejoin="round"/></svg></div>
 </div>
 
-<script src="js/g1-86812f38dd.js"></script>
+<script src="js/g1-987fb50d45.js"></script>
