@@ -9,7 +9,7 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/@playwri
     await q.click('#pickOk'); await q.waitForTimeout(300); await q.screenshot({ path: `/tmp/s_home_${tag}.png` });
     await q.click('#bSet'); await q.waitForTimeout(300); await q.screenshot({ path: `/tmp/s_set_${tag}.png`, fullPage: true }); await q.click('#setBack');
     await q.click('#bHelp'); await q.waitForTimeout(300); await q.screenshot({ path: `/tmp/s_help_${tag}.png` }); await q.click('#helpBack');
-    await q.click('#bPlay'); await q.waitForTimeout(1500); await q.screenshot({ path: `/tmp/s_count_${tag}.png` }); await q.waitForTimeout(2500);
+    await q.click('#bPlay', { force: true }); await q.waitForTimeout(1500); await q.screenshot({ path: `/tmp/s_count_${tag}.png` }); await q.waitForTimeout(2500);
     await q.evaluate(() => { const S = __DWA.match.S; S.t = 179.5; }); await q.waitForTimeout(3000); await q.screenshot({ path: `/tmp/s_end_${tag}.png` });
     const sv = await q.evaluate(() => localStorage.getItem('dwa_save')); console.log(tag, sv);
     await ctx.close();

@@ -51,7 +51,7 @@ document.addEventListener('visibilitychange', () => { musicPlay(); if (document.
 const vib = ms => { if (save.set.vib && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive) && !DEMO) try { navigator.vibrate(ms); } catch (e) {} };
 
 // ================= tela e misure =================
-const cv = $('cv'), g = cv.getContext('2d', { alpha: false });
+const cv = $('cv'), g = cv.getContext('2d', { alpha: false }), hcv = $('hcv'), hg = hcv.getContext('2d');
 let VW = 0, VH = 0, DPR = 1, RES = 1, TS = 40, SAFE = { t: 0, r: 0, b: 0, l: 0 };
 const QLV = [1, .82, .68, .55];
 const qNow = () => save.set.q === 'auto' ? QLV[Math.min(QLV.length - 1, save.set.qAuto | 0)] : save.set.q === 'alta' ? 1 : save.set.q === 'media' ? .75 : .55;
@@ -85,32 +85,144 @@ function prepRun(ms) {                                   // ne prepara finché c
 }
 
 // ================= schermate =================
+let KEYNAV = false; addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Enter') KEYNAV = true; }, true); addEventListener('pointerdown', () => { KEYNAV = false; }, true);   // il fuoco sul primo tasto solo per chi usa la tastiera
 const SCR = ['sHome', 'sPick', 'sHelp', 'sSet', 'sPause', 'sEnd'];
 let scrBack = 'sHome';
-function show(id) { for (const s of SCR) $(s).hidden = s !== id; if (id && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) { const f = $(id).querySelector('button'); if (f && !matchMedia('(pointer:coarse)').matches) f.focus({ preventScroll: true }); } }   // il fuoco sul primo tasto (tastiera) solo dopo che l'utente ha toccato qualcosa
+function show(id) { for (const s of SCR) $(s).hidden = s !== id; if (id && KEYNAV) { const f = $(id).querySelector('button'); if (f && !matchMedia('(pointer:coarse)').matches) f.focus({ preventScroll: true }); } }   // il fuoco sul primo tasto (tastiera) solo dopo che l'utente ha toccato qualcosa
 function homeFill() {
-  $('trofN').textContent = save.trophies; $('heroNm').textContent = HE[save.pick].name; $('heroRl').textContent = HE[save.pick].role + ' · ' + A.RARITY[HE[save.pick].rar].name + ' · ' + A.ABILITIES[save.abil].name;
-  $('recTxt').textContent = save.games ? `Partite ${save.games} · vinte ${save.wins}` : 'Battaglie 3 contro 3 tra i cattivi delle fiabe';
+  $('trofN').textContent = save.trophies;
+  if (HOME.k !== save.pick) { HOME.k = save.pick; HOME.inT = 0; }   // cattivo nuovo: la scena si ricompone
+  $('myName').textContent = HE[save.pick].name;
 }
-function goHome() { show('sHome'); homeFill(); music('menu'); document.body.classList.remove('match'); }
-$('bPlay').onclick = () => { UIS.go(); startMatch(); };
+function goHome() { const hs = $('hscene'); hs.classList.remove('in'); void hs.offsetWidth; hs.classList.add('in'); const h = $('sHome'); h.classList.remove('leave'); h.hidden = true; void h.offsetWidth; show('sHome'); homeFill(); music('menu'); document.body.classList.remove('match', 'homeLeave'); HOME.leave = 0; HOME.inT = 0; }   // le entrate animate ripartono ogni volta
+$('bPlay').onclick = () => { if (HOME.leave) return; UIS.go(); HOME.leave = 1; $('sHome').classList.add('leave'); document.body.classList.add('homeLeave'); setTimeout(() => startMatch(), 260); };   // si entra nell'arena: la scena si avvicina e i tasti escono
+$('heroSpot').onclick = () => { UIS.click(); pickOpen(); };
 $('bPick').onclick = () => { UIS.click(); pickOpen(); };
 $('bHelp').onclick = () => { UIS.click(); show('sHelp'); };
 $('bSet').onclick = () => { UIS.click(); scrBack = 'sHome'; setOpen(); };
 $('helpBack').onclick = $('pickBack').onclick = () => { UIS.back(); goHome(); };
 $('setBack').onclick = () => { UIS.back(); if (scrBack === 'sPause') show('sPause'); else goHome(); };
 
-// anteprima animata del cattivo scelto nel menu
-const heroCv = $('heroCv'), heroG = heroCv.getContext('2d');
-let heroT = 0;
-function heroTick(now) {
-  if ($('sHome').hidden) return;
-  if (now - heroT < 33) return; heroT = now;          // 30 al secondo bastano per un cattivo che respira
-  heroG.setTransform(1, 0, 0, 1, 0, 0); heroG.clearRect(0, 0, heroCv.width, heroCv.height);
-  heroG.save(); heroG.translate(230, 360); heroG.scale(1, .32); const gr = heroG.createRadialGradient(0, 0, 10, 0, 0, 200); gr.addColorStop(0, 'rgba(255,211,90,.45)'); gr.addColorStop(1, 'rgba(255,211,90,0)'); heroG.fillStyle = gr; heroG.beginPath(); heroG.arc(0, 0, 200, 0, TAU); heroG.fill(); heroG.restore();   // una pozza di luce sotto i piedi
-  heroG.fillStyle = 'rgba(0,0,0,.35)'; heroG.beginPath(); heroG.ellipse(230, 362, 95, 22, 0, 0, TAU); heroG.fill();
-  NG.frame(); drawHero(heroG, save.pick, 230, 360, 290 * HE[save.pick].h / 1.75, { t: now / 1000, walking: false, id: 1 }, false);
+// ================= la scena del menu: «il Cenacolo» — i cattivi a tavola come nell'Ultima Cena, al centro la mascotte (il drago con gli occhiali) =================
+// Composizione disegnata in uno spazio di 844×390 (le misure del telefono in orizzontale); su schermi più larghi o più alti la stanza si allunga, i personaggi restano al centro.
+// Un solo punto di fuga (la tempia del drago), una luce calda da sinistra più il controluce del tramonto, una tavolozza: viola e oro, drappo rosso, drago verde.
+const HOME = { key: '', inT: 0, t: 0, leave: 0, seats: null, motes: [], k: '' };
+const glowOf = (() => { const M = new Map(); return col => { let c = M.get(col); if (c) return c; c = document.createElement('canvas'); c.width = c.height = 64; const b = c.getContext('2d'), gr = b.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.35, `rgba(${col},.45)`); gr.addColorStop(1, `rgba(${col},0)`); b.fillStyle = gr; b.fillRect(0, 0, 64, 64); M.set(col, c); return c; }; })();
+const CP = { muro: '#7a2fb0', muroSx: '#4a1a78', muroDx: '#5e2290', soffitto: '#2e0f5a', cassetta: '#ffb020', bordo: '#ffc83a', arazzo: '#d81e5b', arazzoOro: '#ffd35a', pavimento: '#3a1060', pav2: '#5a2090',
+  cielo1: '#fff3a0', cielo2: '#ff9a1a', cielo3: '#ff3d6e', colle: '#7a1e6e', colle2: '#a8307a', tovaglia: '#fff8ea', runner: '#e8233c', righe: '#1e5bd8',
+  halo: '255,190,60', rays: '255,210,90', hi: '255,236,200', shade: '60,10,110', rim: '255,170,40', egg: '200,120,255', key: '255,214,120' };
+const CVP = { x: 422, y: 150 }, CBW = { x0: 256, x1: 588, y0: 40, y1: 250 };
+// i posti a tavola: quattro gruppi di tre; il posto 5 (accanto al drago, quello di Giovanni) è sempre il tuo cattivo
+const SEATS = [{ x: 44, f: 284, fl: 0, lean: 0 }, { x: 108, f: 302, fl: 0, lean: -.04 }, { x: 166, f: 300, fl: 1, lean: -.04 }, { x: 214, f: 302, fl: 0, lean: -.12 }, { x: 266, f: 298, fl: 0, arm: 1.3 }, { x: 318, f: 300, fl: 0, lean: .08 },
+  { x: 528, f: 280, fl: 1, arm: 1.3 }, { x: 580, f: 304, fl: 1 }, { x: 632, f: 300, fl: 1, lean: .08 }, { x: 690, f: 302, fl: 1 }, { x: 742, f: 300, fl: 0, lean: -.05 }, { x: 794, f: 302, fl: 1 }];
+const SEAT_DEF = ['goblin', 'lupo', 'orco', 'barbablu', 'uncino', 'morgana', 'tremotino', 'mangiafuoco', 'reginacattiva', 'strega', 'dracula', 'medusa'], MY_SEAT = 5;
+function homeGeom() { const DW = Math.max(844, 390 * VW / VH), DH = Math.max(390, 844 * VH / VW); return { DW, DH, ox: (DW - 844) / 2, oy: (DH - 390) / 2, k: VW / DW, R: Math.min(RES, 1.6) }; }
+function homeSeats() { const d = SEAT_DEF.slice(), i = d.indexOf(save.pick); if (i >= 0) { d[i] = d[MY_SEAT]; } d[MY_SEAT] = save.pick; return d; }
+const seatH = k => Math.max(104, Math.min(172, 150 * (HE[k].h / 1.3) ** .6));
+function cQuad(b, a, c, d, e, fill) { b.fillStyle = fill; b.beginPath(); b.moveTo(...a); b.lineTo(...c); b.lineTo(...d); b.lineTo(...e); b.closePath(); b.fill(); }
+function cGlow(b, x, y, r, col, a = 1, sy = 1) { b.save(); b.translate(x, y); b.scale(1, sy); const gr = b.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); b.fillStyle = gr; b.fillRect(-r, -r, 2 * r, 2 * r); b.restore(); }
+function layerOf(id, G) { const c = $(id); c.width = Math.ceil(VW * G.R); c.height = Math.ceil(VH * G.R); const b = c.getContext('2d'); b.setTransform(G.R * G.k, 0, 0, G.R * G.k, G.R * G.k * G.ox, G.R * G.k * G.oy); return b; }
+function homeRoom(b, G) {                                   // la stanza: parete con tre finestre, soffitto a cassettoni, arazzi, pavimento (tutto verso il punto di fuga)
+  const P = CP, L = -G.ox, T = -G.oy, Rr = 844 + G.ox, B = 390 + G.oy, rnd = rngOf(11), toVP = (x, y, k) => [x + (CVP.x - x) * k, y + (CVP.y - y) * k], kBack = (CBW.x0 - L) / (CVP.x - L);
+  b.fillStyle = P.muro; b.fillRect(CBW.x0, CBW.y0, CBW.x1 - CBW.x0, CBW.y1 - CBW.y0);
+  const win = (x0, x1, y0, y1, arch) => { const sk = b.createLinearGradient(0, y0, 0, y1); sk.addColorStop(0, P.cielo3); sk.addColorStop(.55, P.cielo2); sk.addColorStop(1, P.cielo1); b.fillStyle = sk; b.fillRect(x0, y0, x1 - x0, y1 - y0);
+    b.save(); b.beginPath(); b.rect(x0, y0, x1 - x0, y1 - y0); b.clip();
+    b.fillStyle = P.colle; b.beginPath(); b.moveTo(x0, y1); for (let x = x0; x <= x1; x += 6) b.lineTo(x, y1 - 14 - 8 * Math.sin(x * .05) - 6 * Math.sin(x * .13)); b.lineTo(x1, y1); b.fill();
+    b.fillStyle = P.colle2; b.beginPath(); b.moveTo(x0, y1); for (let x = x0; x <= x1; x += 6) b.lineTo(x, y1 - 6 - 4 * Math.sin(x * .08 + 1)); b.lineTo(x1, y1); b.fill();
+    if (arch) { b.fillStyle = '#3a1040'; const cx = 400, cb = y1 - 18; for (const [dx, w, h] of [[-8, 6, 22], [-2, 6, 30], [4, 6, 20], [-6, 16, 12]]) b.fillRect(cx + dx, cb - h, w, h); }
+    b.restore(); b.strokeStyle = P.bordo; b.lineWidth = 3; b.strokeRect(x0, y0, x1 - x0, y1 - y0); };
+  win(280, 334, 108, 198); win(510, 564, 108, 198); win(368, 476, 96, 204, true);
+  b.strokeStyle = P.bordo; b.lineWidth = 5; b.beginPath(); b.arc(422, 104, 66, Math.PI * 1.1, Math.PI * 1.9); b.stroke(); b.fillStyle = P.bordo; b.fillRect(358, 90, 128, 6);
+  cQuad(b, [L, T], [Rr, T], [CBW.x1, CBW.y0], [CBW.x0, CBW.y0], P.soffitto);
+  b.strokeStyle = P.cassetta; b.lineWidth = 2.2; for (let i = 0; i <= 10; i++) { const x = L + i / 10 * (Rr - L); b.beginPath(); b.moveTo(x, T); b.lineTo(CBW.x0 + (CBW.x1 - CBW.x0) * i / 10, CBW.y0); b.stroke(); }
+  for (let j = 1; j < 7; j++) { const k = kBack * (1 - Math.pow(1 - j / 7, 1.8)), [lx, ly] = toVP(L, T, k), [rx] = toVP(Rr, T, k); b.lineWidth = 2.2 - j * .2; b.beginPath(); b.moveTo(lx, ly); b.lineTo(rx, ly); b.stroke(); }
+  cQuad(b, [L, T], [CBW.x0, CBW.y0], [CBW.x0, CBW.y1], [L, B], P.muroSx); cQuad(b, [Rr, T], [CBW.x1, CBW.y0], [CBW.x1, CBW.y1], [Rr, B], P.muroDx);
+  for (const side of [0, 1]) for (let i = 0; i < 4; i++) { const k0 = kBack * (.06 + i * .24), k1 = kBack * (.06 + i * .24 + .17), ex = side ? Rr : L;
+    const [x0, ya] = toVP(ex, 70, k0), [, yb] = toVP(ex, 300, k0), [x1, yc] = toVP(ex, 70, k1), [, yd] = toVP(ex, 300, k1);
+    cQuad(b, [x0, ya], [x1, yc], [x1, yd], [x0, yb], P.arazzo); b.strokeStyle = P.arazzoOro; b.lineWidth = 1.6; b.beginPath(); b.moveTo(x0, ya + 6); b.lineTo(x1, yc + 4); b.moveTo(x0, yb - 6); b.lineTo(x1, yd - 4); b.stroke();
+    b.fillStyle = P.arazzoOro; for (let f = 0; f < 3; f++) { const t = (f + .5) / 3; b.beginPath(); b.arc(x0 + (x1 - x0) * .5, ya + (yb - ya) * t, Math.abs(x1 - x0) * .14, 0, TAU); b.fill(); } }
+  cQuad(b, [L, B], [CBW.x0, CBW.y1], [CBW.x1, CBW.y1], [Rr, B], P.pavimento);
+  b.strokeStyle = P.pav2; b.lineWidth = 1.5; for (let i = 0; i <= 14; i++) { const x = L + (i / 14 * 1.6 - .3) * (Rr - L); b.beginPath(); b.moveTo(x, B); b.lineTo(CBW.x0 + (CBW.x1 - CBW.x0) * i / 14, CBW.y1); b.stroke(); }
+  const lk = b.createLinearGradient(L, 0, Rr, 0); lk.addColorStop(0, `rgba(${P.key},.14)`); lk.addColorStop(.5, `rgba(${P.key},0)`); lk.addColorStop(1, `rgba(${P.shade},.16)`); b.fillStyle = lk; b.fillRect(L, T, Rr - L, B - T);
+  // la lunetta in alto, dove sta il nome del gioco
+  b.fillStyle = P.soffitto; b.beginPath(); b.arc(422, T, 74 + G.oy * .0, 0, Math.PI); b.fill(); b.strokeStyle = '#ffd35a'; b.lineWidth = 3.5; b.stroke();
+  b.fillStyle = '#3f7a32'; for (let i = 0; i < 18; i++) { const a = i / 17 * Math.PI; b.beginPath(); b.ellipse(422 + Math.cos(a) * 76, T + Math.sin(a) * 76, 7, 3.5, a + 1.2, 0, TAU); b.fill(); }
+  b.fillStyle = '#e0503a'; for (let i = 1; i < 17; i += 3) { const a = i / 17 * Math.PI; b.beginPath(); b.arc(422 + Math.cos(a) * 77, T + Math.sin(a) * 77, 2.8, 0, TAU); b.fill(); }
 }
+function homeRays(b, G) { const P = CP; b.save(); b.globalCompositeOperation = 'lighter'; const rg = b.createRadialGradient(CVP.x, CVP.y, 20, CVP.x, CVP.y, 520); rg.addColorStop(0, `rgba(${P.rays},.55)`); rg.addColorStop(.4, `rgba(${P.rays},.18)`); rg.addColorStop(1, `rgba(${P.rays},0)`); b.fillStyle = rg; b.beginPath();
+  for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + .1; b.moveTo(CVP.x, CVP.y); b.arc(CVP.x, CVP.y, 560, a - .075, a + .075); b.closePath(); } b.fill(); cGlow(b, CVP.x, CVP.y, 170, P.halo, .5); cGlow(b, 422, 150, 110, P.halo, .55); b.restore(); }
+function homeFigure(k, seat, G, dragon) {                   // un cattivo con la luce della stanza già dentro (lato sinistro caldo, destro in ombra, controluce verso il centro)
+  const P = CP, sc = G.R * G.k, h = dragon ? 104 * 1.7 : seatH(k), pad = 30, cw = dragon ? 160 * 1.7 + pad * 2 : h * 1.9 + pad * 2, ch = h * 1.25 + pad * 2;
+  const L0 = document.createElement('canvas'); L0.width = Math.ceil(cw * sc); L0.height = Math.ceil(ch * sc); const l = L0.getContext('2d'); l.scale(sc, sc);
+  const fx = dragon ? 95 * 1.7 + pad : cw / 2, fy = dragon ? 104 * 1.7 + pad : h + pad;
+  l.save(); l.translate(fx, fy); if (dragon) { l.scale(1.7, 1.7); NG.dragon(l, { t: .55, glasses: 1 }); } else { const s = h / NGH(k); l.scale(seat.fl ? -s : s, s); try { NG.draw(k, l, { t: .4, id: 1, lean: seat.lean || 0, arm: seat.arm || 0 }); } catch (e) {} } l.restore();
+  l.globalCompositeOperation = 'source-atop';
+  const sh = l.createLinearGradient(fx - h * .45, 0, fx + h * .45, 0); sh.addColorStop(0, `rgba(${P.hi},.06)`); sh.addColorStop(.45, `rgba(${P.hi},0)`); sh.addColorStop(.55, `rgba(${P.shade},0)`); sh.addColorStop(1, `rgba(${P.shade},${dragon ? .2 : .26})`); l.fillStyle = sh; l.fillRect(0, 0, cw, ch);
+  if (!dragon) { const ao = l.createLinearGradient(0, fy - h * .55, 0, fy - h * .2); ao.addColorStop(0, `rgba(${P.shade},0)`); ao.addColorStop(1, `rgba(${P.shade},.28)`); l.fillStyle = ao; l.fillRect(0, 0, cw, ch); }
+  const x = dragon ? 422 - 25 * 1.7 : seat.x, dc = Math.abs(x - CVP.x) / 844, rim = l.createRadialGradient(fx + (dragon ? 20 * 1.7 : x < CVP.x ? h * .5 : -h * .5), fy - h * (dragon ? .67 : 1), 0, fx, fy - h * .7, h * .9); rim.addColorStop(0, `rgba(${P.rim},${(dragon ? .45 : .55 * (1 - dc)).toFixed(3)})`); rim.addColorStop(1, `rgba(${P.rim},0)`); l.fillStyle = rim; l.fillRect(0, 0, cw, ch);
+  const F = document.createElement('canvas'); F.width = L0.width; F.height = L0.height; const f = F.getContext('2d'); f.filter = 'saturate(1.35) brightness(1.1)'; f.drawImage(L0, 0, 0);   // i cattivi più accesi dello sfondo
+  return { img: F, raw: L0, fx, fy, cw, ch, x, feet: dragon ? 150 + 62 * 1.7 : seat.f, k, dragon };
+}
+function cropOf(c) {                                          // il rettangolo dove c'è davvero il disegno (il resto è trasparente: non serve)
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, W0 = c.width, H0 = c.height; let x0 = W0, y0 = H0, x1 = -1, y1 = -1;
+  for (let y = 0; y < H0; y += 2) for (let x = 0; x < W0; x += 2) if (d[(y * W0 + x) * 4 + 3] > 6) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return [0, 0, 1, 1]; x0 = Math.max(0, x0 - 3); y0 = Math.max(0, y0 - 3); return [x0, y0, Math.min(W0, x1 + 4) - x0, Math.min(H0, y1 + 4) - y0];
+}
+function sheetOf(fg, G, i, cls) {                             // ogni cattivo è un foglio a sé: respira e entra con le animazioni del CSS (le muove la scheda video, niente ridisegni)
+  const sc = G.R * G.k, [cx, cy, cw, ch] = cropOf(fg.img), el = document.createElement('canvas'); el.width = cw; el.height = ch; el.getContext('2d').drawImage(fg.img, cx, cy, cw, ch, 0, 0, cw, ch);
+  const left = (fg.x - fg.fx + cx / sc + G.ox) * G.k, top = (fg.feet - fg.fy + cy / sc + G.oy) * G.k, d = Math.abs(fg.x - 422) / 422;
+  el.className = cls; el.setAttribute('aria-hidden', 'true'); const st = el.style; st.left = left.toFixed(1) + 'px'; st.top = top.toFixed(1) + 'px'; st.width = (cw / G.R).toFixed(1) + 'px'; st.height = (ch / G.R).toFixed(1) + 'px';
+  st.transformOrigin = `${((fg.fx * sc - cx) / G.R).toFixed(1)}px ${((fg.fy * sc - cy) / G.R).toFixed(1)}px`;
+  st.setProperty('--in', (.12 + d * .55).toFixed(2) + 's'); st.setProperty('--br', (2.6 + (i * 0.37) % 1.2).toFixed(2) + 's'); st.setProperty('--bd', (-(i * .61) % 2).toFixed(2) + 's');
+  return el;
+}
+function homeTable(G) {                                      // la tavola con la tovaglia, il drappo rosso e sopra pane, calici e uova di drago: un'immagine sola, davanti ai cattivi
+  const P = CP, sc = G.R * G.k, y0 = 248, y1 = 264, y2 = 322, top = 236, Wd = 844, c = document.createElement('canvas'); c.width = Math.ceil(Wd * sc); c.height = Math.ceil((y2 + 8 - top) * sc); const b = c.getContext('2d'); b.scale(sc, sc); b.translate(0, -top);
+  cQuad(b, [10, y1], [Wd - 10, y1], [Wd - 26, y0], [26, y0], P.tovaglia); const tg = b.createLinearGradient(0, y0, 0, y1); tg.addColorStop(0, `rgba(${P.shade},.25)`); tg.addColorStop(1, `rgba(${P.shade},0)`); b.fillStyle = tg; b.fillRect(26, y0, Wd - 52, y1 - y0);
+  b.fillStyle = P.tovaglia; b.fillRect(10, y1, Wd - 20, y2 - y1);
+  for (let x = 18; x < Wd - 18; x += 34) { const gr = b.createLinearGradient(x, 0, x + 34, 0); gr.addColorStop(0, 'rgba(201,188,159,0)'); gr.addColorStop(.5, 'rgba(160,146,118,.35)'); gr.addColorStop(1, 'rgba(201,188,159,0)'); b.fillStyle = gr; b.fillRect(x, y1, 34, y2 - y1); }
+  b.fillStyle = P.runner; b.fillRect(10, y1 + 10, Wd - 20, 26); b.fillStyle = P.arazzoOro; b.fillRect(10, y1 + 10, Wd - 20, 3); b.fillRect(10, y1 + 33, Wd - 20, 3);
+  b.fillStyle = P.righe; for (const dy of [14, 20]) b.fillRect(10, y2 - dy, Wd - 20, 2.5); for (let x = 22; x < Wd - 20; x += 16) b.fillRect(x, y2 - 11, 6, 2);
+  b.fillStyle = `rgba(${P.shade},.35)`; b.fillRect(10, y2, Wd - 20, 5);
+  const item = (x, kind) => { const y = y0 + 9 + (x % 7); b.fillStyle = `rgba(${P.shade},.25)`; b.beginPath(); b.ellipse(x + 4, y + 3, 11, 3, 0, 0, TAU); b.fill();
+    if (kind === 'p') { b.fillStyle = '#e8e0d0'; b.beginPath(); b.ellipse(x, y, 11, 3.4, 0, 0, TAU); b.fill(); b.strokeStyle = '#9a8a70'; b.lineWidth = 1; b.stroke(); }
+    if (kind === 'c') { b.fillStyle = '#e8b83a'; b.fillRect(x - 1, y - 10, 2, 10); b.beginPath(); b.moveTo(x - 5, y - 16); b.lineTo(x + 5, y - 16); b.lineTo(x + 2, y - 9); b.lineTo(x - 2, y - 9); b.fill(); b.fillRect(x - 4, y - 1, 8, 2); }
+    if (kind === 'b') { b.fillStyle = '#d8903a'; b.beginPath(); b.ellipse(x, y - 3, 8, 4.5, 0, Math.PI, 0); b.fill(); b.strokeStyle = '#8a5a2a'; b.lineWidth = 1; b.stroke(); }
+    if (kind === 'e') { b.fillStyle = '#6a4a2a'; b.beginPath(); b.ellipse(x, y, 12, 4, 0, 0, TAU); b.fill(); for (const dx of [-5, 5, 0]) { const ex = x + dx, ey = y - 2 - (dx === 0 ? 3 : 0), gr = b.createLinearGradient(ex - 4, ey - 10, ex + 4, ey); gr.addColorStop(0, '#f0d0ff'); gr.addColorStop(.5, '#a35ad8'); gr.addColorStop(1, '#4a1a7a'); b.fillStyle = gr; b.beginPath(); b.ellipse(ex, ey - 5, 4, 5.5, 0, 0, TAU); b.fill(); b.strokeStyle = '#1c1a24'; b.lineWidth = .8; b.stroke(); } } };
+  [[52, 'p'], [74, 'c'], [108, 'b'], [140, 'p'], [172, 'e'], [204, 'c'], [236, 'p'], [268, 'b'], [300, 'p'], [336, 'c'], [380, 'p'], [422, 'e'], [464, 'p'], [508, 'c'], [544, 'p'], [576, 'b'], [608, 'p'], [640, 'e'], [672, 'c'], [704, 'p'], [736, 'b'], [770, 'p'], [794, 'c']].forEach(([x, k]) => item(x, k));
+  const F = document.createElement('canvas'); F.width = c.width; F.height = c.height; const f = F.getContext('2d'); f.filter = 'saturate(1.25) contrast(1.05)'; f.drawImage(c, 0, 0);
+  return { img: F, top };
+}
+function homeBuild() {                                        // tutto ciò che non si muove si disegna una volta per misura dello schermo
+  const G = homeGeom(); HOME.G = G;
+  const bg = layerOf('hbg', G); homeRoom(bg, G); { const Rl = G.R * .6, L = (140 + G.ox) * G.k, T = (40 + G.oy) * G.k, st = hcv.style; G.Rl = Rl; hcv.width = Math.ceil(570 * G.k * Rl); hcv.height = Math.ceil(260 * G.k * Rl);   // le luci vive: solo la loro zona e a risoluzione ridotta (sono morbide)
+    st.inset = 'auto'; st.left = L.toFixed(1) + 'px'; st.top = T.toFixed(1) + 'px'; st.width = (570 * G.k).toFixed(1) + 'px'; st.height = (260 * G.k).toFixed(1) + 'px'; st.transformOrigin = `${(VW * .5 - L).toFixed(0)}px ${(VH * .4 - T).toFixed(0)}px`; }
+  const names = homeSeats(); HOME.seats = SEATS.map((st, i) => homeFigure(names[i], st, G, false)); HOME.dragon = homeFigure('drago', null, G, true); HOME.table = homeTable(G); HOME.names = names;
+  const box = $('hscene'); box.textContent = ''; box.append(sheetOf(HOME.dragon, G, 13, 'hfig hdrago')); HOME.seats.forEach((fg, i) => box.append(sheetOf(fg, G, i, 'hfig' + (i === MY_SEAT ? ' hme' : ''))));
+  { const t = HOME.table.img, el = document.createElement('canvas'); el.width = t.width; el.height = t.height; el.getContext('2d').drawImage(t, 0, 0); el.className = 'htab'; el.setAttribute('aria-hidden', 'true');
+    el.style.left = (G.ox * G.k).toFixed(1) + 'px'; el.style.top = ((HOME.table.top + G.oy) * G.k).toFixed(1) + 'px'; el.style.width = (t.width / G.R).toFixed(1) + 'px'; el.style.height = (t.height / G.R).toFixed(1) + 'px'; box.append(el); }
+  const mS = HOME.seats[MY_SEAT]; box.style.setProperty('--mx', ((mS.x + G.ox) * G.k).toFixed(1) + 'px'); box.style.setProperty('--my', ((mS.feet - seatH(mS.k) * .55 + G.oy) * G.k).toFixed(1) + 'px'); box.style.setProperty('--ms', (seatH(mS.k) * G.k).toFixed(1) + 'px');
+  for (const fg of HOME.seats) { bg.save(); bg.globalAlpha = .2; bg.filter = 'brightness(0) blur(5px)'; bg.drawImage(fg.raw, 0, 0, fg.raw.width, fg.raw.height, fg.x - fg.fx + 12, fg.feet - fg.fy + 5, fg.cw, fg.ch); bg.restore(); }   // ombre portate sul fondo, a destra
+  { const T0 = document.createElement('canvas'), c = $('hbg'); T0.width = c.width; T0.height = c.height; T0.getContext('2d').drawImage(c, 0, 0); bg.save(); bg.setTransform(1, 0, 0, 1, 0, 0); bg.filter = 'saturate(1.25) contrast(1.1)'; bg.clearRect(0, 0, c.width, c.height); bg.drawImage(T0, 0, 0); bg.restore(); }
+  homeRays(layerOf('hray', G), G);
+  const sk = $('sHome').style; sk.setProperty('--k', G.k.toFixed(4)); sk.setProperty('--lx', ((422 + G.ox) * G.k).toFixed(1) + 'px');
+  const me = HOME.seats[MY_SEAT], hs = $('heroSpot').style, hh = seatH(me.k); hs.left = ((me.x + G.ox) * G.k).toFixed(0) + 'px'; hs.top = ((me.feet - hh + G.oy) * G.k).toFixed(0) + 'px'; hs.width = (hh * .8 * G.k).toFixed(0) + 'px'; hs.height = ((248 - me.feet + hh) * G.k).toFixed(0) + 'px';
+  HOME.key = VW + 'x' + VH + '|' + RES + '|' + save.pick;
+}
+function homeTick(now, dt) {
+  if ($('sHome').hidden && !HOME.leave) return;
+  if (HOME.key !== VW + 'x' + VH + '|' + RES + '|' + save.pick) homeBuild();
+  const G = HOME.G, b = hg, t = (HOME.t += dt), sc = G.R * G.k; HOME.inT += dt;
+  const s2 = G.Rl * G.k; b.setTransform(1, 0, 0, 1, 0, 0); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, hcv.width, hcv.height); b.setTransform(s2, 0, 0, s2, -140 * s2, -40 * s2);
+  { const gq = (t % 4.5) / .6; if (gq < 1 && HOME.inT > 1) { const gx = 405 + gq * 40, gy = 145; b.save(); b.globalCompositeOperation = 'lighter'; b.globalAlpha = Math.sin(gq * Math.PI); b.fillStyle = '#fff'; b.beginPath(); b.moveTo(gx, gy - 7); b.lineTo(gx + 1.6, gy - 1.6); b.lineTo(gx + 7, gy); b.lineTo(gx + 1.6, gy + 1.6); b.lineTo(gx, gy + 7); b.lineTo(gx - 1.6, gy + 1.6); b.lineTo(gx - 7, gy); b.lineTo(gx - 1.6, gy - 1.6); b.fill(); b.restore(); } }   // un lampo sugli occhiali del drago ogni tanto
+  // le uova sulla tavola brillano a turno; granelli di luce nel controluce
+  b.save(); b.globalCompositeOperation = 'lighter'; [172, 422, 640].forEach((x, i) => { b.globalAlpha = .45 + .3 * Math.sin(t * 2 + i * 2.1); b.drawImage(glowOf(CP.egg), x - 30, 222, 60, 60); });
+  const M = HOME.motes; while (M.length < 26) M.push({ x: 300 + Math.random() * 244, y: 60 + Math.random() * 190, v: 4 + Math.random() * 7, p: Math.random() * TAU, s: 1.5 + Math.random() * 2.5 });
+  for (const m of M) { m.y -= m.v * dt; m.p += dt; if (m.y < 50) { m.y = 250; m.x = 300 + Math.random() * 244; } const x = m.x + Math.sin(m.p) * 6; b.globalAlpha = .5 + .4 * Math.sin(m.p * 1.7); b.drawImage(glowOf('255,230,150'), x - m.s, m.y - m.s, m.s * 2, m.s * 2); }
+  b.restore();
+}
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
+const outBack = t => { const c = 1.9; t -= 1; return 1 + (c + 1) * t * t * t + c * t * t; };
 // scelta del cattivo
 let pickK = save.pick, pickA = save.abil;
 function pickOpen() {
@@ -168,7 +280,7 @@ function startMatch(opt = {}) {
   match = { S, me, seed, cam: { x: S.m.W / 2, y: me.y - 1 }, acc: 0, last: 0, count: FAST ? 0 : 3.2, paused: false, bgKey: '', bg: null, fx: [], nums: [], toasts: [], over: 0, endT: 0, shake: 0,
     perf: { ft: [], work: [], n: 0, t0: 0 }, tut: save.tut ? 0 : 1, tutMove: 0, tutAim: 0, labels: new Map(), deadT: 0, holdLast: -1 };
   for (const k of new Set(teams.flat())) prepHero(k, HE[k].h * TS);
-  show(null); document.body.classList.add('match'); music('battle'); resize();
+  show(null); $('sHome').classList.remove('leave'); document.body.classList.remove('homeLeave'); HOME.leave = 0; document.body.classList.add('match'); music('battle'); resize();
   try { if (!DEMO && matchMedia('(pointer:coarse)').matches && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {}
   inp.reset();
   return match;
@@ -368,8 +480,7 @@ const fpsBox = { t: 0, n: 0, v: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = lastNow ? Math.min(.1, (now - lastNow) / 1000) : 1 / 60; lastNow = now;
-  heroTick(now);
-  if (!match) return;
+  if (!match) { const w0 = performance.now(); homeTick(now, dt); const W = HOME.work || (HOME.work = []); W.push(performance.now() - w0); if (W.length > 240) W.shift(); return; }   // lavoro del menu per fotogramma (per le prove di fluidità)
   const w0 = performance.now(), M = match, S = M.S;
   if ((M.paused || M.over) && M.still === cv.width + 'x' + cv.height) return;   // pausa o risultati: l'immagine è ferma, non si ridisegna (batteria)
   const frozen = VH > VW && VW <= 820;   // telefono in verticale: la partita aspetta che lo giri
@@ -659,12 +770,12 @@ function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x
 
 // ================= partenza =================
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));   // per giocare anche senza connessione
-window.__DWA = { start: o => startMatch(o || {}), get match() { return match; }, save, fps: () => fpsBox.v, inp, HUD };
+window.__DWA = { start: o => startMatch(o || {}), get match() { return match; }, home: HOME, save, fps: () => fpsBox.v, inp, HUD };
 resize();
 const ready = Promise.all([document.fonts ? document.fonts.load('20px "Lilita One"').catch(() => {}) : 0, document.fonts ? document.fonts.load('700 16px "Nunito"').catch(() => {}) : 0]);
 Promise.race([ready, new Promise(r => setTimeout(r, 2500))]).then(() => {
   requestAnimationFrame(frame);
   if (DEMO) { $('cover').remove(); startMatch({ seed: +QS.get('seed') || 7, teams: QS.get('teams') ? JSON.parse(QS.get('teams')) : undefined }); return; }
-  goHome(); const c = $('cover'); c.style.opacity = '0'; setTimeout(() => c.remove(), 400);
+  requestAnimationFrame(() => { homeBuild(); goHome(); const c = $('cover'); c.style.opacity = '0'; setTimeout(() => c.remove(), 400); });   // la scena del menu si prepara sotto la copertina
 });
 })();

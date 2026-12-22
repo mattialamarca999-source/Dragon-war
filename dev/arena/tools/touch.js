@@ -7,7 +7,7 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/@playwri
   const s = await ctx.newCDPSession(q);
   const T = (type, pts) => s.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })) });
   await q.goto('http://localhost:8850/'); await q.waitForTimeout(1200);
-  await q.tap('#bPlay'); await q.waitForTimeout(3600);           // 3, 2, 1
+  await q.tap('#bPlay', { force: true }); await q.waitForTimeout(3600);           // 3, 2, 1
   const st = () => q.evaluate(() => { const M = __DWA.match, u = M.me; return { x: +u.x.toFixed(2), y: +u.y.toFixed(2), ammo: +u.ammo.toFixed(2), sup: +u.sup.toFixed(2), ab: u.abilUses, shots: M.S.shots.length, fx: M.S.fx.length, paused: M.paused, t: +M.S.t.toFixed(2), count: M.count }; });
   const out = [];
   let a = await st(); out.push(['inizio', a]);

@@ -1,7 +1,7 @@
 const { chromium } = require('/home/claude/.npm-global/lib/node_modules/@playwright/mcp/node_modules/playwright-core');
 (async () => { const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' }); const errs = [];
   const q = await b.newPage({ viewport: { width: 1280, height: 720 } }); q.on('pageerror', e => errs.push(e.message));
-  await q.goto('http://localhost:8850/'); await q.waitForTimeout(1200); await q.keyboard.press('Tab'); await q.click('#bPlay'); await q.waitForTimeout(3600);
+  await q.goto('http://localhost:8850/'); await q.waitForTimeout(1200); await q.keyboard.press('Tab'); await q.click('#bPlay', { force: true }); await q.waitForTimeout(3600);
   const st = () => q.evaluate(() => { const u = __DWA.match.me; return { x: +u.x.toFixed(2), y: +u.y.toFixed(2), ammo: +u.ammo.toFixed(2), ab: u.abilUses }; });
   const a = await st(); await q.keyboard.down('d'); await q.waitForTimeout(700); await q.keyboard.up('d'); const b1 = await st();
   await q.mouse.move(640, 200); await q.mouse.down(); await q.waitForTimeout(80); await q.mouse.up(); await q.waitForTimeout(80); const c = await st();
