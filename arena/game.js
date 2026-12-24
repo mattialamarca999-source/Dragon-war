@@ -63,6 +63,10 @@ function resize() {
   TS = Math.max(18, Math.min((VW - SAFE.l - SAFE.r) / 20.5, VH / 9.6));   // tutta la larghezza dell'arena e circa 10 righe in altezza
   layoutHud(); if (match) match.bgKey = '';
 }
+// a tutto schermo e in orizzontale dal primo tocco: se il gioco è aperto da Chrome sparisce la barra in alto (chi esce apposta non viene costretto: si riprova solo con «Gioca»)
+const goFull = () => { try { const d = document.documentElement; if (DEMO || !matchMedia('(pointer:coarse)').matches || document.fullscreenElement || !d.requestFullscreen) return; d.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {} };
+addEventListener('click', function f(e) { if (e.target.closest && e.target.closest('a')) return; removeEventListener('click', f, true); goFull(); }, true);
+addEventListener('fullscreenchange', () => setTimeout(resize, 120)); if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 120));
 
 // ================= disegni dei cattivi (motore NG di Dragon War) =================
@@ -281,7 +285,7 @@ function startMatch(opt = {}) {
     perf: { ft: [], work: [], n: 0, t0: 0 }, tut: save.tut ? 0 : 1, tutMove: 0, tutAim: 0, labels: new Map(), deadT: 0, holdLast: -1 };
   for (const k of new Set(teams.flat())) prepHero(k, HE[k].h * TS);
   show(null); $('sHome').classList.remove('leave'); document.body.classList.remove('homeLeave'); HOME.leave = 0; document.body.classList.add('match'); music('battle'); resize();
-  try { if (!DEMO && matchMedia('(pointer:coarse)').matches && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {}
+  goFull();
   inp.reset();
   return match;
 }

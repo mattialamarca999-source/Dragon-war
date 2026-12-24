@@ -44,6 +44,7 @@ Drago al tramonto, scelto da Mattia il 24 dicembre 2026. `tools/logo.py` scrive 
 - Bilanciamento: `node tools/backtest.js 6000` (tutti i cattivi fra ~47% e ~53%, lati ~50/50, 0 bot bloccati). Serve solo se cambia `sim.js`.
 - Fluidità partita: `node tools/perfciclo.js 4 10,35,60,80,120` (processore 4 volte più lento; con `NOVSYNC=1` misura il costo vero, con `NOFREEZE=1` la partita gira). A velocità normale: `node tools/perfciclo.js 1`.
 - Fluidità menu: `WAIT=3000 node tools/homefps.js 4`.
+- Schermo intero e centratura su misure diverse: `node tools/schermo.js`.
 - Comandi e schermate: `node tools/screens.js`, `node tools/touch.js`, `node tools/kb.js`.
 - Salvataggi: `node tools/arenasave.js` (Arena) e, se si tocca Dragon War, `tools/savetest.js` di Dragon War.
 - Foto: `node tools/temashot.js ciclo@10,ciclo@60,ciclo@120` (stessa scena in ogni luce), `node tools/matchshot.js`, `node tools/shot.js`.

@@ -28,9 +28,9 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--night);color:var(--parch);font-family:var(--body);font-weight:700;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-#cv{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;background:#14210f}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#14210f}
 /* il menu ha tre strati: lo sfondo fermo, i raggi che girano (li muove la scheda video), i personaggi */
-#hbg,#hray,#hcv{position:fixed;inset:0;width:100vw;height:100vh;display:block;transition:transform .3s ease-in;will-change:transform;transform-origin:50% 40%}
+#hbg,#hray,#hcv{position:fixed;inset:0;width:100%;height:100%;display:block;transition:transform .3s ease-in;will-change:transform;transform-origin:50% 40%}
 #hray{animation:rayp 3.6s ease-in-out infinite}
 #hscene{position:fixed;inset:0;pointer-events:none;transition:transform .3s ease-in;transform-origin:50% 40%}
 .hfig,.htab{position:absolute;display:block}
@@ -115,13 +115,13 @@ p{margin:0;line-height:1.4}
 
 /* scelta del cattivo */
 .pick{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;width:min(860px,100%)}
-.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-content:start;max-height:calc(100vh - 86px);overflow-y:auto;padding:2px 2px 6px}
+.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-content:start;max-height:calc(100vh - 86px);max-height:calc(100dvh - 86px);overflow-y:auto;padding:2px 2px 6px}
 .card{--rar:#a8b4c0;position:relative;background:linear-gradient(#3a2a5a,#221838);border:3px solid #000;border-top:4px solid var(--rar);border-radius:12px;box-shadow:0 3px 0 #000;padding:2px 2px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .card canvas{width:100%;aspect-ratio:1.45;max-width:100%}
 .card b{font-family:var(--display);font-weight:400;font-size:11.5px;line-height:1.05;color:var(--parch);text-shadow:0 2px 0 #000;text-align:center;max-width:100%;min-height:2.1em;display:flex;align-items:center}
 .card small{font-size:10px;color:var(--rar);font-weight:900;white-space:nowrap}
 .card[aria-pressed="true"]{border-color:var(--gold2);border-top-color:var(--rar);background:linear-gradient(#6a3aa8,#2e1d4e);box-shadow:0 4px 0 #000,0 0 0 3px rgba(255,211,90,.35)}
-.info{display:flex;flex-direction:column;gap:7px;font-size:14px;max-height:calc(100vh - 86px);overflow-y:auto}
+.info{display:flex;flex-direction:column;gap:7px;font-size:14px;max-height:calc(100vh - 86px);max-height:calc(100dvh - 86px);overflow-y:auto}
 .info #pickOk{position:sticky;bottom:0}
 .info .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .stat{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 10px;font-size:13px;align-items:center}
@@ -183,7 +183,7 @@ tr.me td{color:var(--gold2)}
   <p class="muted" id="coverTxt">Sto preparando l'arena…</p>
 </div>
 
-<div id="rot" role="alert"><div class="ph" aria-hidden="true"></div><h2>Gira il telefono</h2><p class="muted">L'arena si gioca in orizzontale.</p></div>
+<div id="rot" role="alert"><div class="ph" aria-hidden="true"></div><h2>Gira il telefono</h2><p class="muted">L'arena si gioca in orizzontale. Se non si gira da sola, tocca lo schermo.</p></div>
 
 <!-- menu -->
 <section id="sHome" class="scr" hidden aria-label="Menu">
@@ -276,6 +276,6 @@ tr.me td{color:var(--gold2)}
 
 <script src="ng.js?v=678d23ccee"></script>
 <script src="sim.js?v=c030e7bd08"></script>
-<script src="game.js?v=c3f45e2c8e"></script>
+<script src="game.js?v=b9f0ed29c8"></script>
 </body>
 </html>
