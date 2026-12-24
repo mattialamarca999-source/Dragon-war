@@ -1,0 +1,68 @@
+# Dragon Arena: file di lavoro
+
+Secondo gioco nel mondo di Dragon War: **3 contro 3 contro i bot, modalità «Ruba le uova»** (stile Brawl Stars), 18 cattivi delle fiabe.
+Il gioco pubblicato sta nella cartella `/arena/` del sito di Dragon War (GitHub Pages, repository `mattialamarca999-source/Dragon-war`).
+Su Claude c'è anche l'artifact «Dragon Arena» (cartella «Dragon Arena» nel menu a tendina): https://claude.ai/artifact/3HBD3nKGtcJBVN65cJVq8m
+
+## Come si mette in piedi (chat nuova)
+
+```sh
+git clone https://github.com/mattialamarca999-source/Dragon-war.git /home/claude/dw-repo
+mkdir -p /home/claude/arena && cp -r /home/claude/dw-repo/dev/arena/. /home/claude/arena/
+cd /home/claude/arena && python3 build.py /home/claude/dw-repo/src/game.html   # ng.js (i disegni) si prende da Dragon War
+mkdir -p site && ln -sfn /home/claude/arena/out site/arena && ln -sfn /home/claude/dw-repo/audio site/audio && ln -sfn /home/claude/dw-repo/fonts site/fonts
+(cd site && python3 -m http.server 8840 &)      # le prove usano http://localhost:8840/arena/
+(cd out && python3 -m http.server 8850 &)       # screens.js, touch.js, kb.js usano la porta 8850
+```
+
+Le prove usano Playwright con Chrome in `/usr/bin/google-chrome` (percorso di playwright-core scritto in cima agli script in `tools/`).
+
+## Come è fatto
+
+- `src/sim.js`: il motore puro (gira anche in node): mappa «bosco» 19×31 specchiata, A*, bot (facile/normale/difficile), i 18 cattivi (`HE`), regole (`RULES`: uovo ogni 7 s, 10 uova + 15 s per vincere, 180 s, rinascita 3 s).
+- `src/game.js`: schermate, audio, comandi (joystick, tocco rapido, tastiera), disegno della partita, schermata iniziale «il Cenacolo».
+- `src/ng_pre.js` + il modulo NG preso da Dragon War = `ng.js` (i disegni dei cattivi, uguali nei due giochi).
+- `build.py` scrive `out/` (= cartella `/arena/` del sito) e `art/` (versione per l'artifact di Claude, percorsi assoluti a GitHub Pages).
+- Salvataggio: chiave `dwa_save` (separata da Dragon War). `arena/sw.js` ha la sua cache `dw-arena-<hash>`.
+
+### Grafica della partita (dicembre 2026)
+- Ciclo di luce: `CYCLE` in `game.js` = giorno da 0 s, ora d'oro da 40 s, notte da 85 s, passaggi di 10 s (`FADE`). `?tema=giorno|oro|notte` blocca una luce sola (per le prove).
+- Tre palette in `THEMES` (luce sempre da in alto a sinistra, ombre verso il basso a destra, viola all'ora d'oro). Ogni luce ha il suo sfondo disegnato una volta (`buildBg(nome)`), le altre si preparano durante il 3-2-1.
+- Passaggio di luce: `mixBg` aggiorna lo sfondo misto una striscia per fotogramma (niente doppio sfondo a ogni fotogramma).
+- Notte: bordi dello schermo offuscati (`vigDraw`, solo le fasce dei bordi, intensità a 8 gradini), aloni di luce sotto i cattivi (più grande il tuo), lucciole, funghi luminosi.
+- Telecamera allineata ai pixel dello sfondo.
+- `__DWA.DBG` (noVig, noPool, noFly, freeze) serve solo alle prove di fluidità.
+
+### Schermata iniziale «il Cenacolo» (palette «Tramonto»)
+I cattivi a tavola come nell'Ultima Cena, il drago con gli occhiali al centro (mascotte, non personaggio), il cattivo scelto sempre al posto 5 accanto al drago. Ogni figura è un livello mosso dal CSS (scheda video), le luci vive solo nella loro zona.
+
+## Prove (prima di ogni pubblicazione)
+
+- Bilanciamento: `node tools/backtest.js 6000` (tutti i cattivi fra ~47% e ~53%, lati ~50/50, 0 bot bloccati). Serve solo se cambia `sim.js`.
+- Fluidità partita: `node tools/perfciclo.js 4 10,35,60,80,120` (processore 4 volte più lento; con `NOVSYNC=1` misura il costo vero, con `NOFREEZE=1` la partita gira). A velocità normale: `node tools/perfciclo.js 1`.
+- Fluidità menu: `WAIT=3000 node tools/homefps.js 4`.
+- Comandi e schermate: `node tools/screens.js`, `node tools/touch.js`, `node tools/kb.js`.
+- Salvataggi: `node tools/arenasave.js` (Arena) e, se si tocca Dragon War, `tools/savetest.js` di Dragon War.
+- Foto: `node tools/temashot.js ciclo@10,ciclo@60,ciclo@120` (stessa scena in ogni luce), `node tools/matchshot.js`, `node tools/shot.js`.
+
+Misure del 23 dicembre 2026 (telefono in orizzontale 844×390):
+- velocità normale: 60 fps in tutte le luci, 0% di fotogrammi lenti;
+- processore 4× più lento, partita che gira: fotogramma mediano 33 ms in giorno, passaggi e notte, come la versione di prima nella stessa prova; nel passaggio alla notte un po' più fotogrammi lenti (~38%).
+
+## Regole del progetto (di Mattia)
+
+- Sempre in **italiano**; domande con opzioni a **risposta multipla da cliccare**.
+- Passo a passo: **mostrare prima** (foto, bozze) e aspettare l'OK. Cambiare solo quello che viene chiesto.
+- **Niente allucinazioni**: mai dire che una cosa è ottimizzata o sistemata senza averla misurata.
+- Prima di pubblicare: prove di bilanciamento e fluidità; i progressi dei giocatori vanno sempre salvati.
+- Pubblicazione: artifact su Claude (aggiornarlo senza chiedere) + GitHub; nella domanda di conferma l'opzione «Sì, pubblica (anche GitHub)». Su GitHub: copiare `out/` in `arena/` e `src`, `build.py`, `tools` in `dev/arena/`, poi commit e push.
+- Checklist legale «base di tutto» per ogni app (privacy, termini, ecc.). Privacy e termini del sito hanno già il paragrafo Dragon Arena.
+- Musiche e risorse solo CC0 / pubblico dominio.
+- Ogni consegna finisce con «Da studiare» e «Prompt utile».
+
+## A che punto siamo (24 dicembre 2026)
+
+- Online su GitHub: 18 cattivi + schermata «il Cenacolo» (commit 8599610).
+- **Pronto ma non ancora su GitHub**: il ciclo giorno → ora d'oro → notte nella partita. È già nell'artifact di Claude; Mattia lo vuole provare prima di pubblicarlo.
+- **Approvato, da fare**: in Dragon War, una banda viola e oro «Dragon Arena · 3 contro 3 · NUOVO» sotto il tasto «Gioca» del menu, che apre `/arena/` (prova: `tools/mock_dw_tasto.js` con `tools/dwmenu.js`). In Dragon War va fatto con uno script `port_*.py` aggiunto a `port_all.sh` (il gioco si ricostruisce da capo), poi `tools/savetest.js` di Dragon War.
+- Idee scelte ma non iniziate: mappe e modalità nuove, progressione e premi, online con gli amici.
