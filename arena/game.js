@@ -120,7 +120,8 @@ const CVP = { x: 422, y: 150 }, CBW = { x0: 256, x1: 588, y0: 40, y1: 250 };
 const SEATS = [{ x: 44, f: 284, fl: 0, lean: 0 }, { x: 108, f: 302, fl: 0, lean: -.04 }, { x: 166, f: 300, fl: 1, lean: -.04 }, { x: 214, f: 302, fl: 0, lean: -.12 }, { x: 266, f: 298, fl: 0, arm: 1.3 }, { x: 318, f: 300, fl: 0, lean: .08 },
   { x: 528, f: 280, fl: 1, arm: 1.3 }, { x: 580, f: 304, fl: 1 }, { x: 632, f: 300, fl: 1, lean: .08 }, { x: 690, f: 302, fl: 1 }, { x: 742, f: 300, fl: 0, lean: -.05 }, { x: 794, f: 302, fl: 1 }];
 const SEAT_DEF = ['goblin', 'lupo', 'orco', 'barbablu', 'uncino', 'morgana', 'tremotino', 'mangiafuoco', 'reginacattiva', 'strega', 'dracula', 'medusa'], MY_SEAT = 5;
-function homeGeom() { const DW = Math.max(844, 390 * VW / VH), DH = Math.max(390, 844 * VH / VW); return { DW, DH, ox: (DW - 844) / 2, oy: (DH - 390) / 2, k: VW / DW, R: Math.min(RES, 1.6) }; }
+const homeFull = k => { const a = Math.max(screen.width, screen.height), c = Math.min(screen.width, screen.height); return a > 300 && c > 200 ? Math.max(k, Math.min(1.6, a / Math.max(844, 390 * a / c))) : k; };   // i personaggi si disegnano una volta sola, già alla misura dello schermo intero: se poi lo schermo cambia si spostano e basta
+function homeGeom() { const DW = Math.max(844, 390 * VW / VH), DH = Math.max(390, 844 * VH / VW); return { DW, DH, ox: (DW - 844) / 2, oy: (DH - 390) / 2, k: VW / DW, R: Math.min(RES, 1.6), FS: Math.min(RES, 1.6) * homeFull(VW / DW) }; }
 function homeSeats() { const d = SEAT_DEF.slice(), i = d.indexOf(save.pick); if (i >= 0) { d[i] = d[MY_SEAT]; } d[MY_SEAT] = save.pick; return d; }
 const seatH = k => Math.max(104, Math.min(172, 150 * (HE[k].h / 1.3) ** .6));
 function cQuad(b, a, c, d, e, fill) { b.fillStyle = fill; b.beginPath(); b.moveTo(...a); b.lineTo(...c); b.lineTo(...d); b.lineTo(...e); b.closePath(); b.fill(); }
@@ -156,7 +157,7 @@ function homeRoom(b, G) {                                   // la stanza: parete
 function homeRays(b, G) { const P = CP; b.save(); b.globalCompositeOperation = 'lighter'; const rg = b.createRadialGradient(CVP.x, CVP.y, 20, CVP.x, CVP.y, 520); rg.addColorStop(0, `rgba(${P.rays},.55)`); rg.addColorStop(.4, `rgba(${P.rays},.18)`); rg.addColorStop(1, `rgba(${P.rays},0)`); b.fillStyle = rg; b.beginPath();
   for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + .1; b.moveTo(CVP.x, CVP.y); b.arc(CVP.x, CVP.y, 560, a - .075, a + .075); b.closePath(); } b.fill(); cGlow(b, CVP.x, CVP.y, 170, P.halo, .5); cGlow(b, 422, 150, 110, P.halo, .55); b.restore(); }
 function homeFigure(k, seat, G, dragon) {                   // un cattivo con la luce della stanza già dentro (lato sinistro caldo, destro in ombra, controluce verso il centro)
-  const P = CP, sc = G.R * G.k, h = dragon ? 104 * 1.7 : seatH(k), pad = 30, cw = dragon ? 160 * 1.7 + pad * 2 : h * 1.9 + pad * 2, ch = h * 1.25 + pad * 2;
+  const P = CP, sc = G.FS, h = dragon ? 104 * 1.7 : seatH(k), pad = 30, cw = dragon ? 160 * 1.7 + pad * 2 : h * 1.9 + pad * 2, ch = h * 1.25 + pad * 2;
   const L0 = document.createElement('canvas'); L0.width = Math.ceil(cw * sc); L0.height = Math.ceil(ch * sc); const l = L0.getContext('2d'); l.scale(sc, sc);
   const fx = dragon ? 95 * 1.7 + pad : cw / 2, fy = dragon ? 104 * 1.7 + pad : h + pad;
   l.save(); l.translate(fx, fy); if (dragon) { l.scale(1.7, 1.7); NG.dragon(l, { t: .55, glasses: 1 }); } else { const s = h / NGH(k); l.scale(seat.fl ? -s : s, s); try { NG.draw(k, l, { t: .4, id: 1, lean: seat.lean || 0, arm: seat.arm || 0 }); } catch (e) {} } l.restore();
@@ -173,15 +174,14 @@ function cropOf(c) {                                          // il rettangolo d
   if (x1 < 0) return [0, 0, 1, 1]; x0 = Math.max(0, x0 - 3); y0 = Math.max(0, y0 - 3); return [x0, y0, Math.min(W0, x1 + 4) - x0, Math.min(H0, y1 + 4) - y0];
 }
 function sheetOf(fg, G, i, cls) {                             // ogni cattivo è un foglio a sé: respira e entra con le animazioni del CSS (le muove la scheda video, niente ridisegni)
-  const sc = G.R * G.k, [cx, cy, cw, ch] = cropOf(fg.img), el = document.createElement('canvas'); el.width = cw; el.height = ch; el.getContext('2d').drawImage(fg.img, cx, cy, cw, ch, 0, 0, cw, ch);
-  const left = (fg.x - fg.fx + cx / sc + G.ox) * G.k, top = (fg.feet - fg.fy + cy / sc + G.oy) * G.k, d = Math.abs(fg.x - 422) / 422;
-  el.className = cls; el.setAttribute('aria-hidden', 'true'); const st = el.style; st.left = left.toFixed(1) + 'px'; st.top = top.toFixed(1) + 'px'; st.width = (cw / G.R).toFixed(1) + 'px'; st.height = (ch / G.R).toFixed(1) + 'px';
-  st.transformOrigin = `${((fg.fx * sc - cx) / G.R).toFixed(1)}px ${((fg.fy * sc - cy) / G.R).toFixed(1)}px`;
+  const sc = G.FS, [cx, cy, cw, ch] = cropOf(fg.img), el = document.createElement('canvas'); el.width = cw; el.height = ch; el.getContext('2d').drawImage(fg.img, cx, cy, cw, ch, 0, 0, cw, ch);
+  el.className = cls; el.setAttribute('aria-hidden', 'true'); const st = el.style, d = Math.abs(fg.x - 422) / 422;
+  el.box = { l: fg.x - fg.fx + cx / sc, t: fg.feet - fg.fy + cy / sc, w: cw / sc, h: ch / sc, ox: fg.fx - cx / sc, oy: fg.fy - cy / sc };
   st.setProperty('--in', (.12 + d * .55).toFixed(2) + 's'); st.setProperty('--br', (2.6 + (i * 0.37) % 1.2).toFixed(2) + 's'); st.setProperty('--bd', (-(i * .61) % 2).toFixed(2) + 's');
   return el;
 }
 function homeTable(G) {                                      // la tavola con la tovaglia, il drappo rosso e sopra pane, calici e uova di drago: un'immagine sola, davanti ai cattivi
-  const P = CP, sc = G.R * G.k, y0 = 248, y1 = 264, y2 = 322, top = 236, Wd = 844, c = document.createElement('canvas'); c.width = Math.ceil(Wd * sc); c.height = Math.ceil((y2 + 8 - top) * sc); const b = c.getContext('2d'); b.scale(sc, sc); b.translate(0, -top);
+  const P = CP, sc = G.FS, y0 = 248, y1 = 264, y2 = 322, top = 236, Wd = 844, c = document.createElement('canvas'); c.width = Math.ceil(Wd * sc); c.height = Math.ceil((y2 + 8 - top) * sc); const b = c.getContext('2d'); b.scale(sc, sc); b.translate(0, -top);
   cQuad(b, [10, y1], [Wd - 10, y1], [Wd - 26, y0], [26, y0], P.tovaglia); const tg = b.createLinearGradient(0, y0, 0, y1); tg.addColorStop(0, `rgba(${P.shade},.25)`); tg.addColorStop(1, `rgba(${P.shade},0)`); b.fillStyle = tg; b.fillRect(26, y0, Wd - 52, y1 - y0);
   b.fillStyle = P.tovaglia; b.fillRect(10, y1, Wd - 20, y2 - y1);
   for (let x = 18; x < Wd - 18; x += 34) { const gr = b.createLinearGradient(x, 0, x + 34, 0); gr.addColorStop(0, 'rgba(201,188,159,0)'); gr.addColorStop(.5, 'rgba(160,146,118,.35)'); gr.addColorStop(1, 'rgba(201,188,159,0)'); b.fillStyle = gr; b.fillRect(x, y1, 34, y2 - y1); }
@@ -197,25 +197,41 @@ function homeTable(G) {                                      // la tavola con la
   const F = document.createElement('canvas'); F.width = c.width; F.height = c.height; const f = F.getContext('2d'); f.filter = 'saturate(1.25) contrast(1.05)'; f.drawImage(c, 0, 0);
   return { img: F, top };
 }
-function homeBuild() {                                        // tutto ciò che non si muove si disegna una volta per misura dello schermo
-  const G = homeGeom(); HOME.G = G;
-  const bg = layerOf('hbg', G); homeRoom(bg, G); { const Rl = G.R * .6, L = (140 + G.ox) * G.k, T = (40 + G.oy) * G.k, st = hcv.style; G.Rl = Rl; hcv.width = Math.ceil(570 * G.k * Rl); hcv.height = Math.ceil(260 * G.k * Rl);   // le luci vive: solo la loro zona e a risoluzione ridotta (sono morbide)
-    st.inset = 'auto'; st.left = L.toFixed(1) + 'px'; st.top = T.toFixed(1) + 'px'; st.width = (570 * G.k).toFixed(1) + 'px'; st.height = (260 * G.k).toFixed(1) + 'px'; st.transformOrigin = `${(VW * .5 - L).toFixed(0)}px ${(VH * .4 - T).toFixed(0)}px`; }
-  const names = homeSeats(); HOME.seats = SEATS.map((st, i) => homeFigure(names[i], st, G, false)); HOME.dragon = homeFigure('drago', null, G, true); HOME.table = homeTable(G); HOME.names = names;
-  const box = $('hscene'); box.textContent = ''; box.append(sheetOf(HOME.dragon, G, 13, 'hfig hdrago')); HOME.seats.forEach((fg, i) => box.append(sheetOf(fg, G, i, 'hfig' + (i === MY_SEAT ? ' hme' : ''))));
-  { const t = HOME.table.img, el = document.createElement('canvas'); el.width = t.width; el.height = t.height; el.getContext('2d').drawImage(t, 0, 0); el.className = 'htab'; el.setAttribute('aria-hidden', 'true');
-    el.style.left = (G.ox * G.k).toFixed(1) + 'px'; el.style.top = ((HOME.table.top + G.oy) * G.k).toFixed(1) + 'px'; el.style.width = (t.width / G.R).toFixed(1) + 'px'; el.style.height = (t.height / G.R).toFixed(1) + 'px'; box.append(el); }
-  const mS = HOME.seats[MY_SEAT]; box.style.setProperty('--mx', ((mS.x + G.ox) * G.k).toFixed(1) + 'px'); box.style.setProperty('--my', ((mS.feet - seatH(mS.k) * .55 + G.oy) * G.k).toFixed(1) + 'px'); box.style.setProperty('--ms', (seatH(mS.k) * G.k).toFixed(1) + 'px');
-  for (const fg of HOME.seats) { bg.save(); bg.globalAlpha = .2; bg.filter = 'brightness(0) blur(5px)'; bg.drawImage(fg.raw, 0, 0, fg.raw.width, fg.raw.height, fg.x - fg.fx + 12, fg.feet - fg.fy + 5, fg.cw, fg.ch); bg.restore(); }   // ombre portate sul fondo, a destra
+function homePlace() {                                        // mette ogni pezzo al suo posto per lo schermo di adesso: costa quasi niente, si può fare a ogni cambio di misura
+  const G = HOME.G = homeGeom(), Rl = G.R * .6, L = (140 + G.ox) * G.k, T = (40 + G.oy) * G.k, st = hcv.style, px = v => (v * G.k).toFixed(1) + 'px'; G.Rl = Rl;
+  hcv.width = Math.ceil(570 * G.k * Rl); hcv.height = Math.ceil(260 * G.k * Rl);   // le luci vive: solo la loro zona e a risoluzione ridotta (sono morbide)
+  st.inset = 'auto'; st.left = L.toFixed(1) + 'px'; st.top = T.toFixed(1) + 'px'; st.width = px(570); st.height = px(260); st.transformOrigin = `${(VW * .5 - L).toFixed(0)}px ${(VH * .4 - T).toFixed(0)}px`;
+  const box = $('hscene'); for (const el of box.children) { const e = el.box, z = el.style; z.left = px(e.l + G.ox); z.top = px(e.t + G.oy); z.width = px(e.w); z.height = px(e.h); if (e.ox !== undefined) z.transformOrigin = px(e.ox) + ' ' + px(e.oy); }
+  const me = HOME.seats[MY_SEAT], hh = seatH(me.k), hs = $('heroSpot').style, sk = $('sHome').style;
+  box.style.setProperty('--mx', px(me.x + G.ox)); box.style.setProperty('--my', px(me.feet - hh * .55 + G.oy)); box.style.setProperty('--ms', px(hh));
+  sk.setProperty('--k', G.k.toFixed(4)); sk.setProperty('--lx', px(422 + G.ox));
+  hs.left = px(me.x + G.ox); hs.top = px(me.feet - hh + G.oy); hs.width = px(hh * .8); hs.height = px(248 - me.feet + hh);
+  HOME.sz = VW + 'x' + VH;
+}
+function homeShade(src) { const c = document.createElement('canvas'), q = .25; c.width = Math.ceil(src.width * q); c.height = Math.ceil(src.height * q); const b = c.getContext('2d'); b.filter = 'brightness(0) blur(1.2px)'; b.drawImage(src, 0, 0, c.width, c.height); return c; }   // l'ombra sfumata di un personaggio: piccola e fatta una volta sola
+const homeKey = () => VW + 'x' + VH + '|' + RES + '|' + save.pick;
+function homeFigs(G) {                                         // i personaggi e la tavola: si rifanno solo se cambia il cattivo scelto o la qualità, e solo quelli cambiati
+  const names = homeSeats(), old = HOME.figs || {}, now = {}, get = (id, make) => now[id] = old[id] || make(), box = $('hscene'), fs = '|' + G.FS.toFixed(3);
+  const D = get('drago' + fs, () => { const f = homeFigure('drago', null, G, true); f.el = sheetOf(f, G, 13, 'hfig hdrago'); return f; });
+  const seats = SEATS.map((st, i) => get(names[i] + '|' + i + fs, () => { const f = homeFigure(names[i], st, G, false); f.el = sheetOf(f, G, i, 'hfig' + (i === MY_SEAT ? ' hme' : '')); return f; }));
+  const tb = get('tavola' + fs, () => { const f = homeTable(G), t = f.img, el = document.createElement('canvas'); el.width = t.width; el.height = t.height; el.getContext('2d').drawImage(t, 0, 0); el.className = 'htab'; el.setAttribute('aria-hidden', 'true'); el.box = { l: 0, t: f.top, w: t.width / G.FS, h: t.height / G.FS }; f.el = el; return f; });
+  if (Object.keys(now).some(k => !old[k])) box.replaceChildren(D.el, ...seats.map(f => f.el), tb.el);
+  HOME.figs = now; HOME.seats = seats; HOME.dragon = D; HOME.table = tb; HOME.names = names;
+}
+function homeBuild() {                                        // personaggi (se servono), posizioni e sfondo
+  const G = homeGeom(); homeFigs(G); homePlace();
+  const bg = layerOf('hbg', G); homeRoom(bg, G);
+  bg.globalAlpha = .2; for (const fg of HOME.seats) { const o = fg.omb || (fg.omb = homeShade(fg.raw)); bg.drawImage(o, fg.x - fg.fx + 12, fg.feet - fg.fy + 5, fg.cw, fg.ch); } bg.globalAlpha = 1;   // ombre portate sul fondo, a destra
   { const T0 = document.createElement('canvas'), c = $('hbg'); T0.width = c.width; T0.height = c.height; T0.getContext('2d').drawImage(c, 0, 0); bg.save(); bg.setTransform(1, 0, 0, 1, 0, 0); bg.filter = 'saturate(1.25) contrast(1.1)'; bg.clearRect(0, 0, c.width, c.height); bg.drawImage(T0, 0, 0); bg.restore(); }
   homeRays(layerOf('hray', G), G);
-  const sk = $('sHome').style; sk.setProperty('--k', G.k.toFixed(4)); sk.setProperty('--lx', ((422 + G.ox) * G.k).toFixed(1) + 'px');
-  const me = HOME.seats[MY_SEAT], hs = $('heroSpot').style, hh = seatH(me.k); hs.left = ((me.x + G.ox) * G.k).toFixed(0) + 'px'; hs.top = ((me.feet - hh + G.oy) * G.k).toFixed(0) + 'px'; hs.width = (hh * .8 * G.k).toFixed(0) + 'px'; hs.height = ((248 - me.feet + hh) * G.k).toFixed(0) + 'px';
-  HOME.key = VW + 'x' + VH + '|' + RES + '|' + save.pick;
+  HOME.key = homeKey(); HOME.wait = 0;
 }
 function homeTick(now, dt) {
   if ($('sHome').hidden && !HOME.leave) return;
-  if (HOME.key !== VW + 'x' + VH + '|' + RES + '|' + save.pick) homeBuild();
+  if (!HOME.leave && HOME.key !== homeKey()) {                 // lo schermo sta cambiando misura (barra di Chrome, schermo intero, rotazione): i pezzi si spostano subito, lo sfondo si ridisegna una volta sola quando si è fermato
+    if (HOME.key.split('|').slice(1).join() !== homeKey().split('|').slice(1).join()) homeBuild();
+    else { if (HOME.sz !== VW + 'x' + VH) { homePlace(); HOME.wait = now + 300; } else if (now > (HOME.wait || 0)) homeBuild(); }
+  }
   const G = HOME.G, b = hg, t = (HOME.t += dt), sc = G.R * G.k; HOME.inT += dt;
   const s2 = G.Rl * G.k; b.setTransform(1, 0, 0, 1, 0, 0); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, hcv.width, hcv.height); b.setTransform(s2, 0, 0, s2, -140 * s2, -40 * s2);
   { const gq = (t % 4.5) / .6; if (gq < 1 && HOME.inT > 1) { const gx = 405 + gq * 40, gy = 145; b.save(); b.globalCompositeOperation = 'lighter'; b.globalAlpha = Math.sin(gq * Math.PI); b.fillStyle = '#fff'; b.beginPath(); b.moveTo(gx, gy - 7); b.lineTo(gx + 1.6, gy - 1.6); b.lineTo(gx + 7, gy); b.lineTo(gx + 1.6, gy + 1.6); b.lineTo(gx, gy + 7); b.lineTo(gx - 1.6, gy + 1.6); b.lineTo(gx - 7, gy); b.lineTo(gx - 1.6, gy - 1.6); b.fill(); b.restore(); } }   // un lampo sugli occhiali del drago ogni tanto
