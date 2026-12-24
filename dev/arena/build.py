@@ -22,7 +22,7 @@ for f in ['ng.js', 'sim.js', 'game.js']:
 open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
 ver = hashlib.sha1(html.encode()).hexdigest()[:10]
 open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(open(os.path.join(SRC, 'sw.js'), encoding='utf-8').read().replace('__VER__', ver))
-for f in ['icon-192.png', 'icon-512.png']:
+for f in ['icon-192.png', 'icon-512.png', 'icon-mask-192.png', 'icon-mask-512.png']:
     if os.path.exists(os.path.join(SRC, f)): shutil.copy(os.path.join(SRC, f), os.path.join(OUT, f))
 print('ok', {f: os.path.getsize(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})
 
@@ -34,7 +34,7 @@ for f in ['ng.js', 'sim.js']: shutil.copy(os.path.join(OUT, f), os.path.join(ART
 g = open(os.path.join(OUT, 'game.js'), encoding='utf-8').read().replace("'../audio/", "'audio/")
 open(os.path.join(ART, 'game.js'), 'w', encoding='utf-8').write(g)
 a = html.replace('../fonts/', 'fonts/').replace('href="../privacy.html"', f'href="{GH}privacy.html"').replace('href="../termini.html"', f'href="{GH}termini.html"').replace('href="../"', f'href="{GH}"')
-a = a.replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
+a = a.replace('<link rel="manifest" href="manifest.webmanifest?v=2">\n', '')
 for f in ['ng.js', 'sim.js', 'game.js']: a = re.sub(r'src="%s\?v=[0-9a-f]+"' % re.escape(f), f'src="{f}"', a)   # dentro Claude ogni versione ha già il suo indirizzo
 open(os.path.join(ART, 'index.html'), 'w', encoding='utf-8').write(a)
 shutil.copy(os.path.join(OUT, 'icon-192.png'), os.path.join(ART, 'icon-192.png'))

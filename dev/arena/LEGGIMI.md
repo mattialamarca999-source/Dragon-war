@@ -36,6 +36,9 @@ Le prove usano Playwright con Chrome in `/usr/bin/google-chrome` (percorso di pl
 ### Schermata iniziale «il Cenacolo» (palette «Tramonto»)
 I cattivi a tavola come nell'Ultima Cena, il drago con gli occhiali al centro (mascotte, non personaggio), il cattivo scelto sempre al posto 5 accanto al drago. Ogni figura è un livello mosso dal CSS (scheda video), le luci vive solo nella loro zona.
 
+### Logo dell'app
+Drago al tramonto, scelto da Mattia il 24 dicembre 2026. `tools/logo.py` scrive i due SVG (icona normale e «maskable» con margine per i telefoni che la tagliano a cerchio), poi si esportano in PNG a 192 e 512 in `src/`. Se l'icona cambia, alzare `?v=2` in manifest, `index.html`, `sw.js` e `build.py`.
+
 ## Prove (prima di ogni pubblicazione)
 
 - Bilanciamento: `node tools/backtest.js 6000` (tutti i cattivi fra ~47% e ~53%, lati ~50/50, 0 bot bloccati). Serve solo se cambia `sim.js`.
