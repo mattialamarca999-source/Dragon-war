@@ -59,13 +59,15 @@ const probe = document.createElement('div'); probe.style.cssText = 'position:fix
 function resize() {
   VW = innerWidth; VH = innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 2); RES = DPR * qNow();
   const w = Math.max(1, Math.round(VW * RES)), h = Math.max(1, Math.round(VH * RES)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const cs = getComputedStyle(probe); SAFE = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  const cs = getComputedStyle(probe); SAFE = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; SAFE.l = SAFE.r = Math.max(SAFE.l, SAFE.r);   // il foro della fotocamera sta da un lato solo: stesso margine da tutti e due, così il gioco resta al centro
   TS = Math.max(18, Math.min((VW - SAFE.l - SAFE.r) / 20.5, VH / 9.6));   // tutta la larghezza dell'arena e circa 10 righe in altezza
   layoutHud(); if (match) match.bgKey = '';
 }
 // a tutto schermo e in orizzontale dal primo tocco: se il gioco è aperto da Chrome sparisce la barra in alto (chi esce apposta non viene costretto: si riprova solo con «Gioca»)
 const goFull = () => { try { const d = document.documentElement; if (DEMO || !matchMedia('(pointer:coarse)').matches || document.fullscreenElement || !d.requestFullscreen) return; d.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {} };
 addEventListener('click', function f(e) { if (e.target.closest && e.target.closest('a')) return; removeEventListener('click', f, true); goFull(); }, true);
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(probe, { box: 'border-box' });   // il margine del foro può arrivare dopo il cambio di misura
+setInterval(() => { if (innerWidth !== VW || innerHeight !== VH) resize(); }, 400);   // rete di sicurezza: qualche telefono non avvisa quando la barra sparisce
 addEventListener('fullscreenchange', () => setTimeout(resize, 120)); if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 120));
 
@@ -121,7 +123,7 @@ const SEATS = [{ x: 44, f: 284, fl: 0, lean: 0 }, { x: 108, f: 302, fl: 0, lean:
   { x: 528, f: 280, fl: 1, arm: 1.3 }, { x: 580, f: 304, fl: 1 }, { x: 632, f: 300, fl: 1, lean: .08 }, { x: 690, f: 302, fl: 1 }, { x: 742, f: 300, fl: 0, lean: -.05 }, { x: 794, f: 302, fl: 1 }];
 const SEAT_DEF = ['goblin', 'lupo', 'orco', 'barbablu', 'uncino', 'morgana', 'tremotino', 'mangiafuoco', 'reginacattiva', 'strega', 'dracula', 'medusa'], MY_SEAT = 5;
 const homeFull = k => { const a = Math.max(screen.width, screen.height), c = Math.min(screen.width, screen.height); return a > 300 && c > 200 ? Math.max(k, Math.min(1.6, a / Math.max(844, 390 * a / c))) : k; };   // i personaggi si disegnano una volta sola, già alla misura dello schermo intero: se poi lo schermo cambia si spostano e basta
-function homeGeom() { const DW = Math.max(844, 390 * VW / VH), DH = Math.max(390, 844 * VH / VW); return { DW, DH, ox: (DW - 844) / 2, oy: (DH - 390) / 2, k: VW / DW, R: Math.min(RES, 1.6), FS: Math.min(RES, 1.6) * homeFull(VW / DW) }; }
+function homeGeom() { const DW = Math.max(844 * VW / Math.max(200, VW - SAFE.l * 2), 390 * VW / VH), DH = DW * VH / VW; return { DW, DH, ox: (DW - 844) / 2, oy: (DH - 390) / 2, k: VW / DW, R: Math.min(RES, 1.6), FS: Math.min(RES, 1.6) * homeFull(VW / DW) }; }
 function homeSeats() { const d = SEAT_DEF.slice(), i = d.indexOf(save.pick); if (i >= 0) { d[i] = d[MY_SEAT]; } d[MY_SEAT] = save.pick; return d; }
 const seatH = k => Math.max(104, Math.min(172, 150 * (HE[k].h / 1.3) ** .6));
 function cQuad(b, a, c, d, e, fill) { b.fillStyle = fill; b.beginPath(); b.moveTo(...a); b.lineTo(...c); b.lineTo(...d); b.lineTo(...e); b.closePath(); b.fill(); }
@@ -206,10 +208,11 @@ function homePlace() {                                        // mette ogni pezz
   box.style.setProperty('--mx', px(me.x + G.ox)); box.style.setProperty('--my', px(me.feet - hh * .55 + G.oy)); box.style.setProperty('--ms', px(hh));
   sk.setProperty('--k', G.k.toFixed(4)); sk.setProperty('--lx', px(422 + G.ox));
   hs.left = px(me.x + G.ox); hs.top = px(me.feet - hh + G.oy); hs.width = px(hh * .8); hs.height = px(248 - me.feet + hh);
-  HOME.sz = VW + 'x' + VH;
+  HOME.sz = homeSz();
 }
 function homeShade(src) { const c = document.createElement('canvas'), q = .25; c.width = Math.ceil(src.width * q); c.height = Math.ceil(src.height * q); const b = c.getContext('2d'); b.filter = 'brightness(0) blur(1.2px)'; b.drawImage(src, 0, 0, c.width, c.height); return c; }   // l'ombra sfumata di un personaggio: piccola e fatta una volta sola
-const homeKey = () => VW + 'x' + VH + '|' + RES + '|' + save.pick;
+const homeSz = () => VW + 'x' + VH + 'x' + SAFE.l;
+const homeKey = () => homeSz() + '|' + RES + '|' + save.pick;
 function homeFigs(G) {                                         // i personaggi e la tavola: si rifanno solo se cambia il cattivo scelto o la qualità, e solo quelli cambiati
   const names = homeSeats(), old = HOME.figs || {}, now = {}, get = (id, make) => now[id] = old[id] || make(), box = $('hscene'), fs = '|' + G.FS.toFixed(3);
   const D = get('drago' + fs, () => { const f = homeFigure('drago', null, G, true); f.el = sheetOf(f, G, 13, 'hfig hdrago'); return f; });
@@ -230,7 +233,7 @@ function homeTick(now, dt) {
   if ($('sHome').hidden && !HOME.leave) return;
   if (!HOME.leave && HOME.key !== homeKey()) {                 // lo schermo sta cambiando misura (barra di Chrome, schermo intero, rotazione): i pezzi si spostano subito, lo sfondo si ridisegna una volta sola quando si è fermato
     if (HOME.key.split('|').slice(1).join() !== homeKey().split('|').slice(1).join()) homeBuild();
-    else { if (HOME.sz !== VW + 'x' + VH) { homePlace(); HOME.wait = now + 300; } else if (now > (HOME.wait || 0)) homeBuild(); }
+    else { if (HOME.sz !== homeSz()) { homePlace(); HOME.wait = now + 300; } else if (now > (HOME.wait || 0)) homeBuild(); }
   }
   const G = HOME.G, b = hg, t = (HOME.t += dt), sc = G.R * G.k; HOME.inT += dt;
   const s2 = G.Rl * G.k; b.setTransform(1, 0, 0, 1, 0, 0); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, hcv.width, hcv.height); b.setTransform(s2, 0, 0, s2, -140 * s2, -40 * s2);
